@@ -66,7 +66,9 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
     } catch (error: any) {
       setConnectError(
         platform === 'telegram'
-          ? (error?.response?.status === 409
+          ? (error?.response?.status === 401
+              ? 'Your Hypnate session has expired. Please sign in again and retry connecting Telegram.'
+              : error?.response?.status === 409
               ? 'Telegram connection failed. This bot is reserved or its ownership could not be verified. Use the original bot or contact support.'
               : error?.response?.status === 403
                 ? 'Telegram connection failed. Your account does not currently have channel access.'

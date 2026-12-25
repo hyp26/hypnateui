@@ -144,6 +144,18 @@ const AuthBootstrap = () => {
   const setAuthInitialized = useAuthStore((state) => state.setAuthInitialized);
 
   React.useEffect(() => {
+    const handleSessionEnded = () => {
+      useAuthStore.setState({
+        user: null,
+        isAuthenticated: false,
+        authInitialized: true,
+      });
+    };
+    window.addEventListener("auth:logout", handleSessionEnded);
+    return () => window.removeEventListener("auth:logout", handleSessionEnded);
+  }, []);
+
+  React.useEffect(() => {
     const isAuthEntry = location.pathname === '/login' || location.pathname === '/signup';
     const persistedAuthenticated = useAuthStore.getState().isAuthenticated;
 

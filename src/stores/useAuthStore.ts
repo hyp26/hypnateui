@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { isRefreshableAuthError, tryRefreshToken } from "../lib/authSession";
+export { tryRefreshToken } from "../lib/authSession";
 
 const API = process.env.REACT_APP_API_URL || "";
 
@@ -197,9 +199,8 @@ export const useAuthStore = create<AuthState>()(
             return;
           }
 
-          // Only attempt refresh when the API explicitly says the
-          // access token expired. Do not turn unrelated 4xx responses
-          // into refresh attempts.
+          // Refresh only when middleware reports missing or expired access
+          // credentials. The server must still validate the refresh cookie.
           let body: { code?: string } = {};
           try {
             body = await res.json();
@@ -207,7 +208,7 @@ export const useAuthStore = create<AuthState>()(
             // Ignore malformed/non-JSON error bodies.
           }
 
-          if (res.status !== 401 || body.code !== "TOKEN_EXPIRED") {
+          if (!isRefreshableAuthError(res.status, body.code)) {
             set({
               user: null,
               isAuthenticated: false,
@@ -278,18 +279,3 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
-
-/* --------------------------------------------------
- * HELPER — Try to refresh access token silently
- * -------------------------------------------------- */
-export const tryRefreshToken = async (): Promise<boolean> => {
-  try {
-    const res = await fetch(`${API}/api/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-};

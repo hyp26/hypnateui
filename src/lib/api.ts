@@ -1,4 +1,5 @@
 import axios, { AxiosError } from "axios";
+import { isRefreshableAuthError, tryRefreshToken } from "./authSession";
 
 let API = process.env.REACT_APP_API_URL || "";
 
@@ -20,58 +21,38 @@ api.interceptors.request.use((config) => {
 
 /* --------------------------------------------------
  * RESPONSE INTERCEPTOR
- * Auto-refresh access token on TOKEN_EXPIRED,
- * then retry the original request once.
+ * Refresh missing/expired access cookies, then retry once.
+ * Never refresh invalid credentials or unrelated 401 responses.
  * -------------------------------------------------- */
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value?: unknown) => void;
-  reject: (reason?: unknown) => void;
-}> = [];
-
-const processQueue = (error: AxiosError | null) => {
-  failedQueue.forEach((p) => (error ? p.reject(error) : p.resolve()));
-  failedQueue = [];
-};
-
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<{ code?: string; message?: string }>) => {
-    const originalRequest = error.config as any;
-
-    const isTokenExpired =
-      error.response?.status === 401 &&
-      error.response?.data?.code === "TOKEN_EXPIRED";
-
-    // Don't retry refresh route itself (prevents infinite loop)
+    const originalRequest = error.config as (typeof error.config & { _retry?: boolean }) | undefined;
+    const status = error.response?.status;
+    const code = error.response?.data?.code;
     const isRefreshRoute = originalRequest?.url?.includes("/auth/refresh");
 
-    if (isTokenExpired && !originalRequest._retry && !isRefreshRoute) {
-      if (isRefreshing) {
-        // Queue requests while refresh is in progress
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => api(originalRequest))
-          .catch((err) => Promise.reject(err));
-      }
+    if (!originalRequest || isRefreshRoute) {
+      return Promise.reject(error);
+    }
 
+    if (isRefreshableAuthError(status, code) && !originalRequest._retry) {
+      // Mark every request, including concurrent waiters, before awaiting.
       originalRequest._retry = true;
-      isRefreshing = true;
+      const refreshed = await tryRefreshToken();
 
-      try {
-        await api.post("/api/auth/refresh"); // ✅ refresh cookie silently
-        processQueue(null);
-        return api(originalRequest); // ✅ retry original request
-      } catch (refreshError) {
-        processQueue(refreshError as AxiosError);
-
-        // Refresh failed — user needs to log in again
-        window.dispatchEvent(new Event("auth:logout"));
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
+      if (refreshed) {
+        return api(originalRequest);
       }
+
+      window.dispatchEvent(new Event("auth:logout"));
+    } else if (
+      status === 401 &&
+      (code === "ACCESS_TOKEN_INVALID" ||
+        (originalRequest._retry && isRefreshableAuthError(status, code)))
+    ) {
+      // A terminal authentication failure must not leave a stale dashboard.
+      window.dispatchEvent(new Event("auth:logout"));
     }
 
     return Promise.reject(error);
