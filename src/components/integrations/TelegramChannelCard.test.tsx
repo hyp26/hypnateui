@@ -73,6 +73,31 @@ describe('Telegram settings channel lifecycle', () => {
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
   });
 
+  it('releases an unused disabled reservation only after explicit confirmation', async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { ...retryable, reservationId: 42 } });
+    render(<TelegramChannelCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Release unused bot' }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByText(/Telegram may still retain the old webhook/i)).toBeInTheDocument();
+    (api.post as jest.Mock).mockResolvedValue({ data: { ...disconnected, released: true, remoteCleanupConfirmed: false } });
+    (api.get as jest.Mock).mockResolvedValue({ data: disconnected });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm release' }));
+    expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeEnabled();
+    expect(api.post).toHaveBeenCalledWith('/api/channels/telegram/release-unused', { reservationId: 42, confirm: true }, { timeout: 45000 });
+    expect(screen.getByText(/Unused bot released locally/i)).toBeInTheDocument();
+  });
+
+  it('preserves a reservation and explains when history prevents release', async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { ...retryable, reservationId: 42 } });
+    render(<TelegramChannelCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Release unused bot' }));
+    (api.post as jest.Mock).mockRejectedValue({ response: { status: 409, data: { code: 'TELEGRAM_HISTORY_EXISTS' } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm release' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/existing Telegram history/i);
+    expect(await screen.findByRole('button', { name: 'Reconnect Telegram' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument();
+  });
+
   it('revalidates through the backend and refreshes the status', async () => {
     (api.get as jest.Mock).mockResolvedValue({ data: active });
     render(<TelegramChannelCard />);
