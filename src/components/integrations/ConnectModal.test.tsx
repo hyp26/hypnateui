@@ -5,7 +5,7 @@ import { ConnectModal } from './ConnectModal';
 
 const mockConnectWhatsApp = jest.fn();
 const mockConnectChannel = jest.fn();
-const mockMarkTelegramConnected = jest.fn();
+const mockOnConnected = jest.fn();
 const mockApiPost = jest.fn();
 
 jest.mock('../ui/Modal', () => ({
@@ -38,15 +38,13 @@ jest.mock('../../stores/useIntegrationStore', () => ({
     selector({
       connectChannel: (...args: any[]) => mockConnectChannel(...args),
       connectWhatsApp: (...args: any[]) => mockConnectWhatsApp(...args),
-      markTelegramConnected: (...args: any[]) =>
-        mockMarkTelegramConnected(...args),
     }),
 }));
 
 describe('ConnectModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockApiPost.mockResolvedValue({ data: {} });
+    mockApiPost.mockResolvedValue({ data: { success: true } });
     mockConnectChannel.mockResolvedValue(undefined);
   });
 
@@ -78,6 +76,7 @@ describe('ConnectModal', () => {
           isOpen
           platform="telegram"
           onClose={onClose}
+          onConnected={mockOnConnected}
         />
       );
 
@@ -91,7 +90,7 @@ describe('ConnectModal', () => {
       );
     };
 
-    it('connects through the real Telegram API and updates local state after success', async () => {
+    it('notifies the parent only after the Telegram API confirms success', async () => {
       const onClose = renderTelegramModal();
 
       enterToken();
@@ -103,14 +102,13 @@ describe('ConnectModal', () => {
       await waitFor(() => {
         expect(mockApiPost).toHaveBeenCalledWith(
           '/api/channels/telegram',
-          { botToken }
+          { botToken },
+          { timeout: 45000 }
         );
       });
 
       await waitFor(() => {
-        expect(mockMarkTelegramConnected).toHaveBeenCalledWith(
-          'Telegram Bot'
-        );
+        expect(mockOnConnected).toHaveBeenCalledTimes(1);
         expect(onClose).toHaveBeenCalledTimes(1);
       });
 
@@ -136,7 +134,7 @@ describe('ConnectModal', () => {
         await screen.findByRole('alert')
       ).toHaveTextContent(/connection failed/i);
 
-      expect(mockMarkTelegramConnected).not.toHaveBeenCalled();
+      expect(mockOnConnected).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
     });
 
@@ -155,7 +153,7 @@ describe('ConnectModal', () => {
         await screen.findByRole('alert')
       ).toHaveTextContent(/connection failed/i);
 
-      expect(mockMarkTelegramConnected).not.toHaveBeenCalled();
+      expect(mockOnConnected).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
     });
   });

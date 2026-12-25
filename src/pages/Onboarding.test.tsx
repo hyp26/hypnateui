@@ -20,7 +20,7 @@ mockUseAuthStore.getState = () => ({ loadProfile: jest.fn() });
 
 jest.mock('../lib/api', () => ({
   __esModule: true,
-  default: { post: jest.fn().mockResolvedValue({ data: {} }) },
+  default: { post: jest.fn().mockResolvedValue({ data: {} }), get: jest.fn() },
 }));
 
 jest.mock('../stores/useAuthStore', () => ({
@@ -145,7 +145,9 @@ describe('Onboarding - WhatsApp OAuth return', () => {
     mockWhatsAppStatus = { connected: true };
     window.history.replaceState(null, '', '/onboarding');
     (api.post as jest.Mock).mockReset();
-    (api.post as jest.Mock).mockResolvedValue({ data: {} });
+    (api.post as jest.Mock).mockResolvedValue({ data: { success: true } });
+    (api.get as jest.Mock).mockReset();
+    (api.get as jest.Mock).mockResolvedValue({ data: { connected: false } });
   });
 
   it('restores Step 4 and fetches the real status after wa=connected', async () => {
@@ -204,7 +206,17 @@ describe('Onboarding - Telegram API connection', () => {
     mockWhatsAppStatus = { connected: true };
 
     (api.post as jest.Mock).mockReset();
-    (api.post as jest.Mock).mockResolvedValue({ data: {} });
+    (api.post as jest.Mock).mockResolvedValue({ data: { success: true } });
+    (api.get as jest.Mock).mockReset();
+    (api.get as jest.Mock).mockResolvedValue({ data: { connected: false } });
+  });
+
+  it('restores an existing Telegram connection from the backend', async () => {
+    (api.get as jest.Mock).mockResolvedValue({ data: { connected: true } });
+    renderOnboarding();
+    await waitFor(() => expect(screen.getByTestId('telegram-connected')).toHaveTextContent('true'));
+    expect(api.get).toHaveBeenCalledWith('/api/channels/telegram/status');
+    expect(screen.getByTestId('telegram-token')).toBeEmptyDOMElement();
   });
 
   it('connects Telegram through the backend API and clears the token', async () => {
@@ -223,7 +235,8 @@ describe('Onboarding - Telegram API connection', () => {
         '/api/channels/telegram',
         {
           botToken: '123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-        }
+        },
+        { timeout: 45000 }
       );
     });
 

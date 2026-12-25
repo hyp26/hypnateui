@@ -215,7 +215,7 @@ export const useIntegrationStore = create<IntegrationState>()(
           );
         }
 
-        // Simulate API Latency (non-WhatsApp channels only)
+        // Simulate API Latency (Instagram/Facebook only)
         await new Promise(resolve => setTimeout(resolve, 1500));
 
         let identifier = '';
@@ -263,6 +263,10 @@ export const useIntegrationStore = create<IntegrationState>()(
           return;
         }
 
+        if (platform === 'telegram') {
+          // Telegram disconnect is a backend operation in TelegramChannelCard.
+          return;
+        }
         set((state) => ({
           channels: {
             ...state.channels,
@@ -273,7 +277,7 @@ export const useIntegrationStore = create<IntegrationState>()(
     }),
     {
       name: 'integration-storage',
-      version: 2,
+      version: 3,
       migrate: (persistedState: any) => {
         const channels = persistedState?.channels ?? {};
         return {
@@ -287,20 +291,14 @@ export const useIntegrationStore = create<IntegrationState>()(
           },
         };
       },
-      /* Persist only the non-WhatsApp channel cards.
-       * WhatsApp connection state is never persisted — the backend
-       * status endpoint is the single source of truth and is loaded
-       * fresh via loadWhatsAppStatus(). */
+      /* Persist only Instagram and Facebook cards. WhatsApp and Telegram
+       * status is loaded from authenticated backend endpoints. */
       partialize: (state) => ({
         channels: {
           whatsapp: { connected: false },
           instagram: state.channels.instagram,
           facebook: state.channels.facebook,
-          telegram: {
-            connected: state.channels.telegram.connected,
-            identifier: state.channels.telegram.identifier,
-            lastSynced: state.channels.telegram.lastSynced,
-          },
+          telegram: { connected: false },
         },
       }),
     }
