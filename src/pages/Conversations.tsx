@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import api from "../lib/api";
+import { ChatAttachment, readChatAttachmentInfo } from "../components/conversations/ChatAttachment";
 import { getSocket, disconnectSocket } from "../lib/socket";
 import {
   Search, Send, Paperclip, MoreVertical, Phone, Video,
@@ -20,6 +21,7 @@ interface Message {
   id: number; conversationId: number; sender: MessageSender;
   text: string; type: string; isRead: boolean; createdAt: string;
   status?: string;
+  metadata?: unknown;
 }
 
 const PLATFORM = {
@@ -527,11 +529,13 @@ export const Conversations: React.FC = () => {
                     <div style={s.dateDivider}><span style={s.datePill}>{group.date}</span></div>
                     {group.msgs.map(msg => {
                       const isSeller = msg.sender === "SELLER";
+                      const attachment = msg.sender === "CUSTOMER" ? readChatAttachmentInfo(msg.metadata) : null;
                       return (
                         <div key={msg.id} style={{ ...s.msgRow, justifyContent: isSeller ? "flex-end" : "flex-start" }} className="msg-row">
                           {!isSeller && <div style={{ ...s.msgAvatar, background: avatarColor(activeChat.customerName) }}>{initials(activeChat.customerName)}</div>}
                           <div style={{ ...s.bubble, background: isSeller ? "linear-gradient(135deg, #FF6B35, #F7931E)" : "#fff", color: isSeller ? "#fff" : "#1e293b", borderRadius: isSeller ? "18px 18px 4px 18px" : "18px 18px 18px 4px", boxShadow: isSeller ? "0 4px 12px rgba(255,107,53,0.3)" : "0 2px 8px rgba(0,0,0,0.08)" }} className="bubble">
-                            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>
+                            {attachment && <ChatAttachment conversationId={msg.conversationId} messageId={msg.id} info={attachment} />}
+                            {(!attachment || !/^\[(Telegram|WhatsApp) (photo|image|document) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 4 }}>
                               <span style={{ fontSize: 10, opacity: 0.7 }}>{new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                               {isSeller && (
