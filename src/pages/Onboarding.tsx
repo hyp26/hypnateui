@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, Sparkles } from "lucide-react";
 import api from "../lib/api";
@@ -75,6 +75,7 @@ export const Onboarding: React.FC = () => {
     facebook: { connected: false },
     telegram: { connected: false, botToken: "" },
   });
+  const telegramAttempt = useRef(0);
   const [savedChannels, setSavedChannels] = useState<Set<string>>(new Set());
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [autoProgress, setAutoProgress] = useState(0);
@@ -137,6 +138,29 @@ export const Onboarding: React.FC = () => {
       }
     })();
   }, []);
+
+  // Restore an existing Telegram connection when returning to channel setup.
+  // Ignore a status request that started before a new connection attempt.
+  useEffect(() => {
+    if (currentStep !== 4) return;
+    let cancelled = false;
+    const attempt = telegramAttempt.current;
+    void (async () => {
+      try {
+        const response = await api.get("/api/channels/telegram/status");
+        if (cancelled || attempt !== telegramAttempt.current) return;
+        const connected = response.data?.connected === true;
+        setChannels(prev => ({
+          ...prev,
+          telegram: { connected, botToken: "" },
+        }));
+        if (connected) setSavedChannels(prev => new Set(prev).add("telegram"));
+      } catch {
+        // Channel setup is optional; do not block onboarding if status is unavailable.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [currentStep]);
 
   useEffect(() => {
     if (currentStep !== 5) return;
@@ -356,9 +380,13 @@ export const Onboarding: React.FC = () => {
               // a false green/blue "Connected" state when Telegram or WhatsApp
               // rejects the credentials.
               if (type === "telegram") {
-                await api.post("/api/channels/telegram", {
+                telegramAttempt.current += 1;
+                const response = await api.post("/api/channels/telegram", {
                   botToken: data.botToken,
-                });
+                }, { timeout: 45000 });
+                if (response.data?.success !== true) {
+                  throw new Error("Telegram connection could not be confirmed.");
+                }
                 setSavedChannels((current) => new Set(current).add(type));
                 // The token is sent directly to the backend and is not
                 // retained in onboarding state or browser persistence.

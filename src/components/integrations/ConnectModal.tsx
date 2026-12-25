@@ -10,18 +10,17 @@ interface ConnectModalProps {
   isOpen: boolean;
   onClose: () => void;
   platform: Platform | null;
+  onConnected?: () => void;
 }
 
 export const ConnectModal: React.FC<ConnectModalProps> = ({
   isOpen,
   onClose,
   platform,
+  onConnected,
 }) => {
   const connectChannel = useIntegrationStore((state) => state.connectChannel);
   const connectWhatsApp = useIntegrationStore((state) => state.connectWhatsApp);
-  const markTelegramConnected = useIntegrationStore(
-    (state) => state.markTelegramConnected
-  );
 
   const [isLoading, setIsLoading] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
@@ -45,10 +44,14 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
         }
 
         // Connect through the real backend endpoint.
-        await api.post('/api/channels/telegram', { botToken });
+        const response = await api.post('/api/channels/telegram', { botToken }, { timeout: 45000 });
+        if (response.data?.success !== true) {
+          throw new Error('Telegram connection was not confirmed');
+        }
 
-        // Update local UI state only after backend confirmation.
-        markTelegramConnected('Telegram Bot');
+        // Settings reloads the authenticated backend status; nothing is
+        // marked connected merely from a browser-wide store flag.
+        onConnected?.();
 
         // Do not retain the bot token in component state.
         setFormData({ botToken: '' });
@@ -63,7 +66,11 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
     } catch (error: any) {
       setConnectError(
         platform === 'telegram'
-          ? 'Telegram connection failed. Please verify your bot token and try again.'
+          ? (error?.response?.status === 409
+              ? 'Telegram connection failed. This bot is reserved or its ownership could not be verified. Use the original bot or contact support.'
+              : error?.response?.status === 403
+                ? 'Telegram connection failed. Your account does not currently have channel access.'
+                : 'Telegram connection failed. Please verify your bot token and try again.')
           : error?.message || 'Could not connect this channel. Please try again.'
       );
     } finally {
@@ -113,7 +120,12 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
   const config = getPlatformConfig();
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={config.title}>
+    <Modal isOpen={isOpen} onClose={() => {
+      if (isLoading) return;
+      setFormData({ botToken: '' });
+      setConnectError(null);
+      onClose();
+    }} title={config.title}>
       <div className="space-y-6">
         <div
           className={`p-4 rounded-lg ${config.color} flex items-start gap-3`}
