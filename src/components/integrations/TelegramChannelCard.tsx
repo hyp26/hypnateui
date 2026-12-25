@@ -10,6 +10,7 @@ export interface TelegramStatus {
   botUsername: string | null;
   updatedAt: string | null;
   hasReservation: boolean;
+  reservationId?: number | null;
 }
 
 const readStatus = (data: unknown): TelegramStatus => {
@@ -44,6 +45,7 @@ export const TelegramChannelCard: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const mounted = useRef(false);
   const request = useRef(0);
 
@@ -71,23 +73,32 @@ export const TelegramChannelCard: React.FC = () => {
     return () => { mounted.current = false; request.current += 1; };
   }, [refresh]);
 
-  const perform = async (action: 'validate' | 'disconnect') => {
+  const perform = async (action: 'validate' | 'disconnect' | 'release-unused') => {
     setBusy(true);
     setError(null);
     setNotice(null);
     setConfirmDisconnect(false);
+    setConfirmRelease(false);
     try {
-      const response = await api.post(`/api/channels/telegram/${action}`, undefined, { timeout: 45000 });
+      const payload = action === 'release-unused' ? { reservationId: status?.reservationId, confirm: true } : undefined;
+      const response = await api.post(`/api/channels/telegram/${action}`, payload, { timeout: 45000 });
       if (!mounted.current) return;
       const next = readStatus(response.data);
       if (action === 'validate' && response.data.valid !== true) throw new Error('Not validated');
       if (action === 'disconnect' && next.connected) throw new Error('Not disconnected');
-      setNotice(action === 'validate' ? 'Telegram connection verified.' : 'Telegram disconnected.');
+      if (action === 'release-unused' && (response.data.released !== true || next.hasReservation)) throw new Error('Not released');
+      setNotice(action === 'validate' ? 'Telegram connection verified.'
+        : action === 'release-unused' ? 'Unused bot released locally. You can connect a new bot. The old remote webhook was not verified.'
+        : 'Telegram disconnected.');
     } catch (err: any) {
       if (!mounted.current) return;
       setError(action === 'validate'
         ? (err?.response?.status === 409 ? 'Telegram needs to be reconnected. Check your bot token.' : 'Telegram could not be verified. Please retry.')
-        : 'Disconnect could not be confirmed. Refresh the status and retry if needed.');
+        : action === 'release-unused'
+          ? (err?.response?.data?.code === 'TELEGRAM_HISTORY_EXISTS'
+            ? 'This bot has existing Telegram history. Contact support to preserve it before replacing the bot.'
+            : 'Could not release the unused bot. Refresh status and retry.')
+          : 'Disconnect could not be confirmed. If the old token is unavailable, you can release an unused, disabled bot.');
     } finally {
       if (mounted.current) await refresh(true);
     }
@@ -96,6 +107,7 @@ export const TelegramChannelCard: React.FC = () => {
   const connected = status?.connected === true;
   const needsReconnect = status?.connectionStatus === 'RECONNECT_REQUIRED';
   const canDisconnect = connected || needsReconnect;
+  const canRelease = !connected && status?.hasReservation === true && Number.isSafeInteger(status.reservationId) && (status.reservationId ?? 0) > 0;
 
   return (
     <section aria-label="Telegram integration" className="channel-card" style={{
@@ -121,16 +133,28 @@ export const TelegramChannelCard: React.FC = () => {
         {!status && !busy && <button type="button" style={buttonStyle} onClick={() => void refresh()}>Retry status</button>}
         {status && <>
           {connected && <button type="button" style={buttonStyle} disabled={busy} onClick={() => void perform('validate')}>Revalidate</button>}
-          <button type="button" style={primary} disabled={busy} onClick={() => { setModalOpen(true); setNotice(null); setConfirmDisconnect(false); }}>
+          <button type="button" style={primary} disabled={busy} onClick={() => { setModalOpen(true); setNotice(null); setConfirmDisconnect(false); setConfirmRelease(false); }}>
             {connected || needsReconnect || status.hasReservation ? 'Reconnect Telegram' : 'Connect Telegram'}
           </button>
-          {canDisconnect && !confirmDisconnect && <button type="button" style={danger} disabled={busy} onClick={() => setConfirmDisconnect(true)}>Disconnect</button>}
+          {canDisconnect && !confirmDisconnect && <button type="button" style={danger} disabled={busy} onClick={() => { setConfirmDisconnect(true); setConfirmRelease(false); }}>Disconnect</button>}
           {canDisconnect && confirmDisconnect && <>
             <button type="button" style={danger} disabled={busy} onClick={() => void perform('disconnect')}>Confirm disconnect</button>
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => setConfirmDisconnect(false)}>Cancel</button>
           </>}
+          {canRelease && !confirmRelease && <button type="button" style={danger} disabled={busy}
+            onClick={() => { setConfirmRelease(true); setConfirmDisconnect(false); }}>Release unused bot</button>}
         </>}
       </div>
+      {canRelease && confirmRelease && <div style={{ width: '100%', padding: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10 }}>
+        <strong style={{ color: '#9a3412', fontSize: 13 }}>Release the old bot locally?</strong>
+        <p style={{ fontSize: 12, color: '#92400e', margin: '5px 0 10px' }}>
+          Only use this if the old bot is unavailable and was never used for Telegram messages. Hypnate will remove its unused reservation and reject its webhook requests. Telegram may still retain the old webhook. Existing conversations and webhook history will never be deleted.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" style={danger} disabled={busy} onClick={() => void perform('release-unused')}>Confirm release</button>
+          <button type="button" style={buttonStyle} disabled={busy} onClick={() => setConfirmRelease(false)}>Cancel</button>
+        </div>
+      </div>}
       {error && <div role="alert" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 6, color: '#b91c1c', fontSize: 12 }}><AlertCircle size={14} />{error}</div>}
       {notice && <div role="status" style={{ width: '100%', color: '#15803d', fontSize: 12 }}>{notice}</div>}
       {modalOpen && <ConnectModal
