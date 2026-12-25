@@ -138,6 +138,16 @@ describe('ConnectModal', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('identifies a Hypnate authentication failure without blaming the bot token', async () => {
+      mockApiPost.mockRejectedValue({ response: { status: 401 } });
+      const onClose = renderTelegramModal();
+      enterToken();
+      fireEvent.click(screen.getByRole('button', { name: /connect bot/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/session has expired/i);
+      expect(mockOnConnected).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('does not mark Telegram connected when the API request fails', async () => {
       mockApiPost.mockRejectedValue(new Error('Network Error'));
 
