@@ -215,7 +215,11 @@ export const useIntegrationStore = create<IntegrationState>()(
           );
         }
 
-        // Simulate API Latency (Instagram/Facebook only)
+        if (platform === 'facebook') {
+          throw new Error('Connect your Facebook Page in Settings → Integrations.');
+        }
+
+        // Legacy Instagram simulation (Settings uses the real API).
         await new Promise(resolve => setTimeout(resolve, 1500));
 
         let identifier = '';
@@ -224,9 +228,6 @@ export const useIntegrationStore = create<IntegrationState>()(
         switch (platform) {
           case 'instagram':
             identifier = '@hypnate_store';
-            break;
-          case 'facebook':
-            identifier = 'Hypnate Store Page';
             break;
         }
 
@@ -263,6 +264,7 @@ export const useIntegrationStore = create<IntegrationState>()(
           return;
         }
 
+        if (platform === 'facebook') return;
         if (platform === 'telegram') {
           // Telegram disconnect is a backend operation in TelegramChannelCard.
           return;
@@ -277,7 +279,7 @@ export const useIntegrationStore = create<IntegrationState>()(
     }),
     {
       name: 'integration-storage',
-      version: 3,
+      version: 4,
       migrate: (persistedState: any) => {
         const channels = persistedState?.channels ?? {};
         return {
@@ -288,16 +290,17 @@ export const useIntegrationStore = create<IntegrationState>()(
             // Old Telegram connection state came from the simulated flow.
             // Require a fresh backend-confirmed connection.
             telegram: { connected: false },
+            facebook: { connected: false },
           },
         };
       },
-      /* Persist only Instagram and Facebook cards. WhatsApp and Telegram
+      /* Persist only the legacy Instagram card. WhatsApp, Facebook and Telegram
        * status is loaded from authenticated backend endpoints. */
       partialize: (state) => ({
         channels: {
           whatsapp: { connected: false },
           instagram: state.channels.instagram,
-          facebook: state.channels.facebook,
+          facebook: { connected: false },
           telegram: { connected: false },
         },
       }),

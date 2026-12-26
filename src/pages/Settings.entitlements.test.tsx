@@ -28,7 +28,7 @@ jest.mock("../lib/api", () => ({ __esModule: true, default: { get: jest.fn(), po
 beforeEach(() => {
   (api.get as jest.Mock).mockReset().mockImplementation(async (path: string) => ({
     data: path === "/api/auth/profile" ? mockProfile : {
-      connected: false, configured: true, reserved: false, username: null, needsAttention: false, webhookState: null,
+      connected: false, configured: true, reserved: false, username: null, pageName: null, accountId: null, needsAttention: false, webhookState: null,
     },
   }));
 });
@@ -41,11 +41,11 @@ async function openIntegrations(plan: PlanId) {
   await screen.findByText("Connected Channels");
 }
 
-test.each(["business", "pro"] as const)("%s access shows Instagram connect and Facebook availability, not an upgrade, despite Starter profile", async plan => {
+test.each(["business", "pro"] as const)("%s access shows Instagram connect and Facebook connect, not an upgrade, despite Starter profile", async plan => {
   mockProfile.seller.selectedPlan = "starter";
   await openIntegrations(plan);
   expect(await screen.findByRole("button", { name: "Connect Instagram" })).toBeEnabled();
-  expect(screen.getByLabelText("Facebook included in your plan; coming soon")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Connect Facebook" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: /Upgrade.*Instagram/i })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Upgrade.*Facebook/i })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Revalidate" })).toBeInTheDocument();
@@ -57,5 +57,5 @@ test("Starter remains gated even when the selected plan says Business", async ()
   expect(await screen.findByRole("button", { name: /Upgrade.*Instagram/i })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Upgrade.*Facebook/i })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Connect Instagram" })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("Facebook included in your plan; coming soon")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect Facebook" })).not.toBeInTheDocument();
 });

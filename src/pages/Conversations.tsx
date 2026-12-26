@@ -406,8 +406,8 @@ export const Conversations: React.FC = () => {
     e.preventDefault();
     if (!activeChatId || sending) return;
     if (selectedMedia?.conversationId === activeChatId) {
-      if (activeChat?.platform === "INSTAGRAM" && msgText.trim()) {
-        setSendError("Instagram captions must be sent separately. Clear the text or remove the attachment.");
+      if ((activeChat?.platform === "INSTAGRAM" || activeChat?.platform === "FACEBOOK") && msgText.trim()) {
+        setSendError((activeChat.platform === "FACEBOOK" ? "Facebook" : "Instagram") + " captions must be sent separately. Clear the text or remove the attachment.");
         return;
       }
       if (msgText.trim().length > 1024) { setSendError("Media captions must be at most 1024 characters."); return; }
@@ -480,11 +480,11 @@ export const Conversations: React.FC = () => {
   };
 
   const activeChat = conversations.find(c => c.id === activeChatId);
-  const instagramChat = activeChat?.platform === "INSTAGRAM";
-  const mediaEnabled = activeChat?.platform === "WHATSAPP" || activeChat?.platform === "TELEGRAM" || instagramChat;
+  const separateCaptionChat = activeChat?.platform === "INSTAGRAM" || activeChat?.platform === "FACEBOOK";
+  const mediaEnabled = activeChat?.platform === "WHATSAPP" || activeChat?.platform === "TELEGRAM" || separateCaptionChat;
   const attachedFile = selectedMedia && selectedMedia.conversationId === activeChatId ? selectedMedia.file : null;
-  const instagramCaptionConflict = instagramChat && !!attachedFile && !!msgText.trim();
-  const canSend = !!(msgText.trim() || attachedFile) && !sending && !instagramCaptionConflict;
+  const captionConflict = separateCaptionChat && !!attachedFile && !!msgText.trim();
+  const canSend = !!(msgText.trim() || attachedFile) && !sending && !captionConflict;
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
   const groupedMessages = messages.reduce<{ date: string; msgs: Message[] }[]>((groups, msg) => {
     const date = new Date(msg.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -603,7 +603,7 @@ export const Conversations: React.FC = () => {
                           {!isSeller && <div style={{ ...s.msgAvatar, background: avatarColor(activeChat.customerName) }}>{initials(activeChat.customerName)}</div>}
                           <div style={{ ...s.bubble, background: isSeller ? "linear-gradient(135deg, #FF6B35, #F7931E)" : "#fff", color: isSeller ? "#fff" : "#1e293b", borderRadius: isSeller ? "18px 18px 4px 18px" : "18px 18px 18px 4px", boxShadow: isSeller ? "0 4px 12px rgba(255,107,53,0.3)" : "0 2px 8px rgba(0,0,0,0.08)" }} className="bubble">
                             {attachment && <ChatAttachment conversationId={msg.conversationId} messageId={msg.id} info={attachment} />}
-                            {(!attachment || !/^\[((Telegram|WhatsApp|Instagram) (photo|image|video|document)|Image|Video) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
+                            {(!attachment || !/^\[((Telegram|WhatsApp|Instagram|Facebook) (photo|image|video|document)|Image|Video) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 4 }}>
                               <span style={{ fontSize: 10, opacity: 0.7 }}>{new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                               {isSeller && (
@@ -641,8 +641,8 @@ export const Conversations: React.FC = () => {
                 <span style={{ flex: 1, overflowWrap: "anywhere" }}>{attachedFile.name} · {(attachedFile.size / 1024 / 1024).toFixed(2)} MB</span>
                 <button type="button" disabled={sending} aria-label="Remove attachment" onClick={() => setSelectedMedia(null)} style={s.attachBtn}><X size={16} /></button>
               </div>}
-              {instagramCaptionConflict && <div role="status" style={{ padding: "6px 14px", color: "#92400e", fontSize: 12 }}>
-                Send Instagram text separately: clear the text to send media, or remove the attachment to send text first.
+              {captionConflict && <div role="status" style={{ padding: "6px 14px", color: "#92400e", fontSize: 12 }}>
+                Send {activeChat.platform === "FACEBOOK" ? "Facebook" : "Instagram"} text separately: clear the text to send media, or remove the attachment to send text first.
               </div>}
               <form onSubmit={handleSend} style={s.inputRow}>
                 <label className="conv-attach-control"
@@ -655,7 +655,7 @@ export const Conversations: React.FC = () => {
                     aria-label="Attach image or video" disabled={!mediaEnabled || sending}
                     onChange={chooseMedia} style={{ ...s.attachInput, cursor: !mediaEnabled || sending ? "not-allowed" : "pointer" }} />
                 </label>
-                <input ref={inputRef} disabled={sending && !!attachedFile} value={msgText} onChange={e => setMsgText(e.target.value)} placeholder={attachedFile ? (instagramChat ? "Send media without a caption…" : "Add a caption (optional)…") : "Type a message…"} style={s.textInput} className="msg-input" />
+                <input ref={inputRef} disabled={sending && !!attachedFile} value={msgText} onChange={e => setMsgText(e.target.value)} placeholder={attachedFile ? (separateCaptionChat ? "Send media without a caption…" : "Add a caption (optional)…") : "Type a message…"} style={s.textInput} className="msg-input" />
                 <button type="submit" disabled={!canSend} aria-label="Send message" style={{ ...s.sendBtn, opacity: !canSend ? 0.5 : 1, cursor: !canSend ? "not-allowed" : "pointer" }}>
                   {sending ? <div style={{ ...s.spinner, width: 16, height: 16, borderWidth: 2 }} className="spin" /> : <Send size={15} />}
                 </button>

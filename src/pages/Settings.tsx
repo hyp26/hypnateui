@@ -14,6 +14,7 @@ import { hasPlanChannel, requiredPlanForChannel, type PlanChannel } from "../con
 import { useIntegrationStore } from "../stores/useIntegrationStore";
 import { WhatsAppSetupGuide } from "../components/integrations/WhatsAppSetupGuide";
 import { TelegramChannelCard } from "../components/integrations/TelegramChannelCard";
+import { FacebookChannelCard } from "../components/integrations/FacebookChannelCard";
 import { InstagramChannelCard } from "../components/integrations/InstagramChannelCard";
 import { useEffectivePlan } from "../components/plan/EffectivePlanContext";
 
@@ -228,6 +229,21 @@ export const Settings: React.FC = () => {
       else showToast(reason === "account_conflict"
         ? "Instagram is reserved for a different or unverifiable account. Reconnect the original account or contact support."
         : "Instagram authorization could not be completed. Please retry.", "error");
+    }
+    const fb = params.get("fb");
+    if (fb) {
+      const reason = params.get("reason");
+      params.delete("fb");
+      params.delete("reason");
+      const qs = params.toString();
+      window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+      setActiveTab("integrations");
+      if (fb === "connected") showToast("Facebook authorization returned. Checking Page connection.");
+      else showToast(reason === "account_conflict"
+        ? "This Facebook Page is reserved. Reconnect the original Page or contact support."
+        : reason === "select_one_page"
+          ? "Authorize one Facebook Page, or enter its Page ID in the Facebook card and reconnect."
+          : "Facebook authorization could not be completed. Please retry.", "error");
     }
     loadWhatsAppStatus();
   }, []);
@@ -599,6 +615,15 @@ export const Settings: React.FC = () => {
                             />
                           ) : null;
                         }
+                        if (key === "facebook") {
+                          return user?.sellerId ? (
+                            <FacebookChannelCard
+                              key={`facebook-${user.id}-${user.sellerId}`}
+                              canConnect={hasPlanChannel(effectivePlan, "facebook")}
+                              onUpgrade={() => navigate("/pricing")}
+                            />
+                          ) : null;
+                        }
                         const cfg = CHANNEL_CFG[key]; const isWhatsApp = key === "whatsapp"; const waConnected = isWhatsApp && whatsapp?.connected === true; const connected = waConnected; const waPhone = isWhatsApp && whatsapp ? whatsapp.phoneNumbers[0] : undefined; const Icon = cfg.icon;
                         return (
                           <div key={key} className="channel-card" style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, border: `1.5px solid ${connected ? "#bbf7d0" : "#f1f5f9"}`, background: connected ? "#f0fdf4" : "#fff", transition: "all 0.2s", cursor: "default", flexWrap: "wrap" }}>
@@ -661,11 +686,7 @@ export const Settings: React.FC = () => {
                                 );
                               }
 
-                              // Facebook messaging is included in Pro/Business, but the
-                              // integration is not implemented yet. Never simulate a connection.
-                              return locked ? upgradeBtn : (
-                                <span style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#475569", fontSize: 12, fontWeight: 700 }} aria-label="Facebook included in your plan; coming soon">Coming soon</span>
-                              );
+                              return null;
                             })()}
                           </div>
                         );
