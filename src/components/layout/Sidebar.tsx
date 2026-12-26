@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { useAuthStore } from '../../stores/useAuthStore';
+import { useEffectivePlan } from '../plan/EffectivePlanContext';
 import { hasPlanFeature, type PlanFeature } from '../../config/planEntitlements';
 
 interface SidebarProps {
@@ -23,7 +23,7 @@ interface SidebarProps {
 
 export const Sidebar = ({ open, onClose }: SidebarProps) => {
   const { t } = useTranslation();
-  const plan = useAuthStore((state) => state.user?.seller?.activePlan);
+  const plan = useEffectivePlan();
 
   const navItems: Array<{ icon: React.ElementType; label: string; path: string; feature?: PlanFeature }> = [
     { icon: LayoutDashboard, label: t('nav.dashboard'), path: '/dashboard' },

@@ -26,7 +26,7 @@ import { ProductView } from './pages/ProductView';
 import Customers from './pages/Customers';
 import { HypnateX } from './pages/HypnateX';
 import { PlanRequired } from './pages/PlanRequired';
-import { billingApi } from './lib/billingApi';
+import { EffectivePlanContext, useWorkspaceBilling } from './components/plan/EffectivePlanContext';
 import { Home } from './pages/public/Home';
 import { About } from './pages/public/About';
 import { Pricing } from './pages/public/Pricing';
@@ -83,41 +83,16 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
    * the persisted auth-store seller fields (activePlan /
    * trialPlan / trialEndsAt), which can be stale.
    */
-  const [billingAccess, setBillingAccess] = React.useState<
-    'checking' | 'allowed' | 'blocked'
-  >('checking');
-
   const sellerNeedsBillingCheck =
     user?.role === 'SELLER' &&
     Boolean(user.seller?.onboardedAt) &&
     location.pathname !== '/plan-required' &&
     location.pathname !== '/onboarding';
 
-  React.useEffect(() => {
-    if (!sellerNeedsBillingCheck) {
-      return;
-    }
-
-    let cancelled = false;
-    setBillingAccess('checking');
-
-    billingApi
-      .status()
-      .then((status) => {
-        if (cancelled) return;
-        setBillingAccess(status?.access?.hasAccess ? 'allowed' : 'blocked');
-      })
-      .catch(() => {
-        if (cancelled) return;
-        // Fail closed: never grant workspace access from stale
-        // persisted billing data when the authoritative check failed.
-        setBillingAccess('blocked');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sellerNeedsBillingCheck]);
+  const billingScope = sellerNeedsBillingCheck && authInitialized && isAuthenticated && user
+    ? `${user.id}:${user.sellerId ?? ''}:${location.key}:${location.pathname}`
+    : null;
+  const billing = useWorkspaceBilling(billingScope);
 
   if (!authInitialized) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
@@ -129,13 +104,17 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   if (sellerNeedsBillingCheck) {
     // Do not render the protected workspace while the authoritative
     // billing check is in flight or says the seller has no access.
-    if (billingAccess === 'checking') return null;
-    if (billingAccess === 'blocked') {
+    if (billing.state === 'checking') return null;
+    if (billing.state !== 'allowed') {
       return <Navigate to="/plan-required" replace />;
     }
   }
 
-  return <>{children}</>;
+  return (
+    <EffectivePlanContext.Provider value={billing.plan}>
+      {children}
+    </EffectivePlanContext.Provider>
+  );
 };
 
 const AuthBootstrap = () => {
