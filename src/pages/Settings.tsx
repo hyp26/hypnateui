@@ -14,6 +14,8 @@ import { hasPlanChannel, requiredPlanForChannel, type PlanChannel } from "../con
 import { useIntegrationStore } from "../stores/useIntegrationStore";
 import { WhatsAppSetupGuide } from "../components/integrations/WhatsAppSetupGuide";
 import { TelegramChannelCard } from "../components/integrations/TelegramChannelCard";
+import { InstagramChannelCard } from "../components/integrations/InstagramChannelCard";
+import { useEffectivePlan } from "../components/plan/EffectivePlanContext";
 
 /* ─── TYPES ─── */
 interface ProfileData { name: string; email: string; phone: string; avatarUrl: string | null }
@@ -138,7 +140,7 @@ export const Settings: React.FC = () => {
   const setUser = useAuthStore(s => s.setUser);
   const logout = useAuthStore(s => s.logout);
   const navigate = useNavigate();
-  const selectedPlan = useAuthStore(s => s.user?.seller?.selectedPlan);
+  const effectivePlan = useEffectivePlan();
 
   /* Real WhatsApp connection state — the backend is the source of truth (no local toggle). */
   const whatsapp = useIntegrationStore(s => s.whatsapp);
@@ -175,7 +177,6 @@ export const Settings: React.FC = () => {
     cashfree: { keyId: "", keySecret: "" },
     skydo: { keyId: "", keySecret: "" }
   });
-  const [channels, setChannels] = useState({ whatsapp: false, instagram: false, facebook: false, telegram: false });
 
   useEffect(() => {
     const loadData = async () => {
@@ -214,6 +215,19 @@ export const Settings: React.FC = () => {
       window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
       if (wa === "connected") showToast("WhatsApp connected successfully.", "success");
       else showToast(WA_CALLBACK_MESSAGES[reason || ""] || WA_CALLBACK_FALLBACK, "error");
+    }
+    const ig = params.get("ig");
+    if (ig) {
+      const reason = params.get("reason");
+      params.delete("ig");
+      params.delete("reason");
+      const qs = params.toString();
+      window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+      setActiveTab("integrations");
+      if (ig === "connected") showToast("Instagram authorization returned. Checking connection status.");
+      else showToast(reason === "account_conflict"
+        ? "Instagram is reserved for a different or unverifiable account. Reconnect the original account or contact support."
+        : "Instagram authorization could not be completed. Please retry.", "error");
     }
     loadWhatsAppStatus();
   }, []);
@@ -576,7 +590,16 @@ export const Settings: React.FC = () => {
                             <TelegramChannelCard key={`telegram-${user.id}-${user.sellerId}`} />
                           ) : null;
                         }
-                        const cfg = CHANNEL_CFG[key]; const isWhatsApp = key === "whatsapp"; const waConnected = isWhatsApp && whatsapp?.connected === true; const connected = isWhatsApp ? waConnected : channels[key]; const waPhone = isWhatsApp && whatsapp ? whatsapp.phoneNumbers[0] : undefined; const Icon = cfg.icon;
+                        if (key === "instagram") {
+                          return user?.sellerId ? (
+                            <InstagramChannelCard
+                              key={`instagram-${user.id}-${user.sellerId}`}
+                              canConnect={hasPlanChannel(effectivePlan, "instagram")}
+                              onUpgrade={() => navigate("/pricing")}
+                            />
+                          ) : null;
+                        }
+                        const cfg = CHANNEL_CFG[key]; const isWhatsApp = key === "whatsapp"; const waConnected = isWhatsApp && whatsapp?.connected === true; const connected = waConnected; const waPhone = isWhatsApp && whatsapp ? whatsapp.phoneNumbers[0] : undefined; const Icon = cfg.icon;
                         return (
                           <div key={key} className="channel-card" style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, border: `1.5px solid ${connected ? "#bbf7d0" : "#f1f5f9"}`, background: connected ? "#f0fdf4" : "#fff", transition: "all 0.2s", cursor: "default", flexWrap: "wrap" }}>
                             <div style={{ width: 44, height: 44, borderRadius: 12, background: cfg.gradient, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 4px 14px ${cfg.glow}`, flexShrink: 0 }}>
@@ -591,7 +614,7 @@ export const Settings: React.FC = () => {
                                   </span>
                                 )}
                               </div>
-                              <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>{cfg.desc}</p>{!hasPlanChannel(selectedPlan, key as PlanChannel) && <span style={{ display: "inline-block", marginTop: 4, fontSize: 10, fontWeight: 700, color: "#7c3aed" }}>Requires Pro</span>}
+                              <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>{cfg.desc}</p>{!hasPlanChannel(effectivePlan, key as PlanChannel) && <span style={{ display: "inline-block", marginTop: 4, fontSize: 10, fontWeight: 700, color: "#7c3aed" }}>Requires {requiredPlanForChannel(key as PlanChannel) === "starter" ? "Starter" : "Pro or Business"}</span>}
                               {isWhatsApp && waConnected && whatsapp && (
                                 <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: "2px 12px", fontSize: 11, color: "#475569" }}>
                                   {whatsapp.whatsappBusinessName && <span><strong>WhatsApp Business:</strong> {whatsapp.whatsappBusinessName}</span>}
@@ -610,7 +633,7 @@ export const Settings: React.FC = () => {
                             </div>
                             {(() => {
                               const channel = key as PlanChannel;
-                              const locked = !hasPlanChannel(selectedPlan, channel);
+                              const locked = !hasPlanChannel(effectivePlan, channel);
                               const required = requiredPlanForChannel(channel);
                               const upgradeBtn = (
                                 <button
@@ -638,10 +661,10 @@ export const Settings: React.FC = () => {
                                 );
                               }
 
-                              return connected ? (
-                                <button onClick={() => setChannels(c => ({ ...c, [key]: false }))} style={{ padding: "7px 14px", borderRadius: 8, border: "1.5px solid #fecaca", background: "#fef2f2", color: "#dc2626", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>Disconnect</button>
-                              ) : locked ? upgradeBtn : (
-                                <button type="button" onClick={() => setChannels(c => ({ ...c, [key]: true }))} style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#0d9488,#0f766e)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 3px 10px rgba(13,148,136,0.25)", flexShrink: 0 }}>Connect</button>
+                              // Facebook messaging is included in Pro/Business, but the
+                              // integration is not implemented yet. Never simulate a connection.
+                              return locked ? upgradeBtn : (
+                                <span style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#475569", fontSize: 12, fontWeight: 700 }} aria-label="Facebook included in your plan; coming soon">Coming soon</span>
                               );
                             })()}
                           </div>
@@ -649,7 +672,7 @@ export const Settings: React.FC = () => {
                       })}
                     </div>
                       {whatsapp && !whatsapp.connected && (
-                        <WhatsAppSetupGuide onConnect={hasPlanChannel(selectedPlan, "whatsapp") ? connectWhatsApp : undefined} />
+                        <WhatsAppSetupGuide onConnect={hasPlanChannel(effectivePlan, "whatsapp") ? connectWhatsApp : undefined} />
                       )}
                       {whatsappError && (
                         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", borderRadius: 10, border: "1px solid #fecaca", background: "#fef2f2" }}>
