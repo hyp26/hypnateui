@@ -54,8 +54,6 @@ export const Conversations: React.FC = () => {
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
   const [msgText, setMsgText] = useState("");
   const [selectedMedia, setSelectedMedia] = useState<{ file: File; conversationId: number } | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const pickerChatRef = useRef<number | null>(null);
   const [filter, setFilter] = useState<"all" | Platform>("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -372,7 +370,6 @@ export const Conversations: React.FC = () => {
   const selectChat = (id: number) => {
     if (id !== activeChatIdRef.current) {
       setSelectedMedia(null);
-      pickerChatRef.current = null;
       setMsgText("");
     }
     // Ref is updated synchronously so a late media POST cannot insert
@@ -388,7 +385,9 @@ export const Conversations: React.FC = () => {
   const chooseMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || sending || !activeChatId || pickerChatRef.current !== activeChatIdRef.current) return;
+    // The native input is keyed to its chat, so an old selection cannot
+    // become an attachment for a different conversation.
+    if (!file || sending || !mediaEnabled || !activeChatId || activeChatId !== activeChatIdRef.current) return;
     setSelectedMedia(null);
     if (!["image/jpeg", "image/png", "video/mp4"].includes(file.type)) {
       setSendError("Choose a JPEG or PNG image, or an MP4 video.");
@@ -646,10 +645,16 @@ export const Conversations: React.FC = () => {
                 Send Instagram text separately: clear the text to send media, or remove the attachment to send text first.
               </div>}
               <form onSubmit={handleSend} style={s.inputRow}>
-                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,video/mp4" hidden onChange={chooseMedia} aria-label="Choose image or video" />
-                <button type="button" aria-label="Attach image or video" title="JPEG/PNG up to 5 MB; MP4 up to 10 MB"
-                  disabled={!mediaEnabled || sending} onClick={() => { pickerChatRef.current = activeChatId; fileInputRef.current?.click(); }}
-                  style={{ ...s.attachBtn, opacity: !mediaEnabled || sending ? 0.45 : 1 }}><Paperclip size={16} /></button>
+                <label className="conv-attach-control"
+                  title={mediaEnabled ? "JPEG/PNG up to 5 MB; MP4 up to 10 MB" : "Media attachments are not supported on this channel"}
+                  style={{ ...s.attachBtn, ...s.attachControl, opacity: !mediaEnabled || sending ? 0.45 : 1 }}>
+                  <Paperclip size={19} aria-hidden="true" />
+                  {/* The file input itself receives the user's tap/click. No
+                      synthetic click on a hidden input or async opening step. */}
+                  <input key={activeChat.id} type="file" accept="image/jpeg,image/png,video/mp4,.jpg,.jpeg,.png,.mp4"
+                    aria-label="Attach image or video" disabled={!mediaEnabled || sending}
+                    onChange={chooseMedia} style={{ ...s.attachInput, cursor: !mediaEnabled || sending ? "not-allowed" : "pointer" }} />
+                </label>
                 <input ref={inputRef} disabled={sending && !!attachedFile} value={msgText} onChange={e => setMsgText(e.target.value)} placeholder={attachedFile ? (instagramChat ? "Send media without a caption…" : "Add a caption (optional)…") : "Type a message…"} style={s.textInput} className="msg-input" />
                 <button type="submit" disabled={!canSend} aria-label="Send message" style={{ ...s.sendBtn, opacity: !canSend ? 0.5 : 1, cursor: !canSend ? "not-allowed" : "pointer" }}>
                   {sending ? <div style={{ ...s.spinner, width: 16, height: 16, borderWidth: 2 }} className="spin" /> : <Send size={15} />}
@@ -707,7 +712,9 @@ const s: Record<string, React.CSSProperties> = {
   inputBar: { background: "#fff", padding: "10px 14px", borderTop: "1px solid #f1f5f9" },
   inputRow: { display: "flex", gap: 8, alignItems: "center" },
   attachBtn: { background: "none", border: "none", color: "#94a3b8", cursor: "pointer", padding: 5, borderRadius: 8, display: "flex", alignItems: "center" },
-  textInput: { flex: 1, background: "#f8fafc", border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontSize: 14, fontFamily: "inherit", color: "#0f172a", outline: "none" },
+  attachControl: { position: "relative", width: 44, height: 44, flexShrink: 0, justifyContent: "center", color: "#475569", padding: 0 },
+  attachInput: { position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, margin: 0, padding: 0, zIndex: 1, overflow: "hidden" },
+  textInput: { minWidth: 0, flex: 1, background: "#f8fafc", border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontSize: 14, fontFamily: "inherit", color: "#0f172a", outline: "none" },
   sendBtn: { background: "#0d9488", border: "none", borderRadius: 12, padding: "9px 13px", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(13,148,136,0.3)" },
   emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "60px 20px" },
   spinner: { width: 26, height: 26, border: "3px solid #e2e8f0", borderTop: "3px solid #FF6B35", borderRadius: "50%" },
@@ -768,6 +775,7 @@ const globalCss = `
 
   .chat-item:hover { background: #fafafa !important; }
   .conv-search:focus { border-color: #FF6B35 !important; background: #fff !important; }
+  .conv-attach-control:focus-within { outline: 2px solid #0d9488; outline-offset: 1px; }
   .msg-input:focus { border-color: #FF6B35 !important; background: #fff !important; }
   .bubble { transition: transform 0.1s; }
   .bubble:hover { transform: scale(1.01); }
