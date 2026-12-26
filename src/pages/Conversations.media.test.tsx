@@ -56,7 +56,8 @@ it("keeps a selected MP4 after an unconfirmed send and rejects a PDF selection",
   expect(screen.getByRole("alert")).toHaveTextContent("Choose a JPEG or PNG");
   expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
   const video = new File(["video"], "clip.mp4", { type: "video/mp4" });
-  userEvent.upload(input, video);
+  // The previous synthetic invalid selection installed an array, not a native FileList.
+  fireEvent.change(input, { target: { files: [video] } });
   post.mockRejectedValue(new Error("timeout"));
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Media delivery could not be confirmed");
