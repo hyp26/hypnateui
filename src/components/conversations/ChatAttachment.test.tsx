@@ -40,3 +40,25 @@ it("does not interpret legacy placeholders or arbitrary metadata as attachments"
   expect(readChatAttachmentInfo({ chatAttachment: { kind: "html", fileName: "a.html" } })).toBeNull();
   expect(readChatAttachmentInfo({ chatAttachment: { kind: "document", fileName: "invoice.pdf" } })).toEqual({ kind: "document", fileName: "invoice.pdf" });
 });
+
+it("loads a private MP4 on demand and renders a playable video with download", async () => {
+  get.mockResolvedValue({ status: 200, data: new Blob(["video"], { type: "video/mp4" }) });
+  const { unmount } = render(<ChatAttachment conversationId={4} messageId={9} info={{ kind: "video", fileName: "clip.mp4" }} />);
+  expect(get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Play video" }));
+  const player = await screen.findByLabelText("clip.mp4");
+  expect(player.tagName).toEqual("VIDEO");
+  expect(player).toHaveAttribute("controls");
+  expect(player).toHaveAttribute("src", "blob:chat-test");
+  expect(screen.getByRole("link", { name: "Download video" })).toHaveAttribute("download", "clip.mp4");
+  unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:chat-test");
+});
+
+it("rejects an unexpected video content type", async () => {
+  get.mockResolvedValue({ status: 200, data: new Blob(["<html>"], { type: "text/html" }) });
+  render(<ChatAttachment conversationId={4} messageId={9} info={{ kind: "video", fileName: "clip.mp4" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Play video" }));
+  expect(await screen.findByRole("button", { name: "Retry attachment" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("clip.mp4")).toBeNull();
+});

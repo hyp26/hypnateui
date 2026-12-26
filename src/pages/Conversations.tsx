@@ -53,6 +53,9 @@ export const Conversations: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
   const [msgText, setMsgText] = useState("");
+  const [selectedMedia, setSelectedMedia] = useState<{ file: File; conversationId: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const pickerChatRef = useRef<number | null>(null);
   const [filter, setFilter] = useState<"all" | Platform>("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -367,6 +370,14 @@ export const Conversations: React.FC = () => {
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   const selectChat = (id: number) => {
+    if (id !== activeChatIdRef.current) {
+      setSelectedMedia(null);
+      pickerChatRef.current = null;
+      setMsgText("");
+    }
+    // Ref is updated synchronously so a late media POST cannot insert
+    // another conversation's message or clear its composer.
+    activeChatIdRef.current = id;
     setActiveChatId(id);
     setSendError(null); // stale failure notice must not follow the seller into another chat
     fetchMessages(id);
@@ -374,9 +385,58 @@ export const Conversations: React.FC = () => {
     setTimeout(() => inputRef.current?.focus(), 100);
   };
 
+  const chooseMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || sending || !activeChatId || pickerChatRef.current !== activeChatIdRef.current) return;
+    setSelectedMedia(null);
+    if (!["image/jpeg", "image/png", "video/mp4"].includes(file.type)) {
+      setSendError("Choose a JPEG or PNG image, or an MP4 video.");
+      return;
+    }
+    const limit = (file.type === "video/mp4" ? 10 : 5) * 1024 * 1024;
+    if (!file.size || file.size > limit) {
+      setSendError("Images: max 5 MB. MP4 videos: max 10 MB.");
+      return;
+    }
+    setSendError(null);
+    setSelectedMedia({ file, conversationId: activeChatId });
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!msgText.trim() || !activeChatId || sending) return;
+    if (!activeChatId || sending) return;
+    if (selectedMedia?.conversationId === activeChatId) {
+      if (msgText.trim().length > 1024) { setSendError("Media captions must be at most 1024 characters."); return; }
+      const chatId = activeChatId;
+      const form = new FormData();
+      form.append("file", selectedMedia.file);
+      form.append("caption", msgText.trim());
+      setSending(true);
+      setSendError(null);
+      try {
+        const res = await api.post(`/api/conversations/${chatId}/messages/media`, form, {
+          headers: { "Content-Type": "multipart/form-data" }, timeout: 90000,
+        });
+        if (activeChatIdRef.current === chatId) {
+          const saved = res.data as Message;
+          if (typeof saved?.id === "number" && saved.conversationId === chatId) {
+            setMessages(prev => prev.some(m => m.id === saved.id) ? prev.map(m => m.id === saved.id ? saved : m) : [...prev, saved]);
+          }
+          setSelectedMedia(null);
+          setMsgText("");
+          await fetchMessages(chatId, true);
+        }
+        void fetchConversations(true);
+      } catch (err: any) {
+        if (activeChatIdRef.current === chatId) {
+          const message = err?.response?.data?.message;
+          setSendError(typeof message === "string" ? message : "Media delivery could not be confirmed. Check the conversation before retrying.");
+        }
+      } finally { setSending(false); }
+      return;
+    }
+    if (!msgText.trim()) return;
     setSendError(null); // fresh attempt clears the previous failure notice
     const text = msgText.trim();
     setSending(true); // keep the drafted text until the backend accepts the send
@@ -417,6 +477,9 @@ export const Conversations: React.FC = () => {
   };
 
   const activeChat = conversations.find(c => c.id === activeChatId);
+  const mediaEnabled = activeChat?.platform === "WHATSAPP" || activeChat?.platform === "TELEGRAM";
+  const attachedFile = selectedMedia && selectedMedia.conversationId === activeChatId ? selectedMedia.file : null;
+  const canSend = !!(msgText.trim() || attachedFile) && !sending;
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
   const groupedMessages = messages.reduce<{ date: string; msgs: Message[] }[]>((groups, msg) => {
     const date = new Date(msg.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -529,13 +592,13 @@ export const Conversations: React.FC = () => {
                     <div style={s.dateDivider}><span style={s.datePill}>{group.date}</span></div>
                     {group.msgs.map(msg => {
                       const isSeller = msg.sender === "SELLER";
-                      const attachment = msg.sender === "CUSTOMER" ? readChatAttachmentInfo(msg.metadata) : null;
+                      const attachment = msg.sender === "CUSTOMER" || (isSeller && ["image", "video"].includes(msg.type)) ? readChatAttachmentInfo(msg.metadata) : null;
                       return (
                         <div key={msg.id} style={{ ...s.msgRow, justifyContent: isSeller ? "flex-end" : "flex-start" }} className="msg-row">
                           {!isSeller && <div style={{ ...s.msgAvatar, background: avatarColor(activeChat.customerName) }}>{initials(activeChat.customerName)}</div>}
                           <div style={{ ...s.bubble, background: isSeller ? "linear-gradient(135deg, #FF6B35, #F7931E)" : "#fff", color: isSeller ? "#fff" : "#1e293b", borderRadius: isSeller ? "18px 18px 4px 18px" : "18px 18px 18px 4px", boxShadow: isSeller ? "0 4px 12px rgba(255,107,53,0.3)" : "0 2px 8px rgba(0,0,0,0.08)" }} className="bubble">
                             {attachment && <ChatAttachment conversationId={msg.conversationId} messageId={msg.id} info={attachment} />}
-                            {(!attachment || !/^\[(Telegram|WhatsApp) (photo|image|document) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
+                            {(!attachment || !/^\[((Telegram|WhatsApp) (photo|image|video|document)|Image|Video) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 4 }}>
                               <span style={{ fontSize: 10, opacity: 0.7 }}>{new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                               {isSeller && (
@@ -568,10 +631,18 @@ export const Conversations: React.FC = () => {
                   {sendError}
                 </div>
               )}
+              {attachedFile && <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderTop: "1px solid #e2e8f0", fontSize: 12, color: "#475569" }}>
+                {attachedFile.type === "video/mp4" ? <Video size={16} /> : <ImageIcon size={16} />}
+                <span style={{ flex: 1, overflowWrap: "anywhere" }}>{attachedFile.name} · {(attachedFile.size / 1024 / 1024).toFixed(2)} MB</span>
+                <button type="button" disabled={sending} aria-label="Remove attachment" onClick={() => setSelectedMedia(null)} style={s.attachBtn}><X size={16} /></button>
+              </div>}
               <form onSubmit={handleSend} style={s.inputRow}>
-                <button type="button" style={s.attachBtn}><Paperclip size={16} /></button>
-                <input ref={inputRef} value={msgText} onChange={e => setMsgText(e.target.value)} placeholder="Type a message…" style={s.textInput} className="msg-input" />
-                <button type="submit" disabled={!msgText.trim() || sending} style={{ ...s.sendBtn, opacity: !msgText.trim() || sending ? 0.5 : 1, cursor: !msgText.trim() || sending ? "not-allowed" : "pointer" }}>
+                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,video/mp4" hidden onChange={chooseMedia} aria-label="Choose image or video" />
+                <button type="button" aria-label="Attach image or video" title="JPEG/PNG up to 5 MB; MP4 up to 10 MB"
+                  disabled={!mediaEnabled || sending} onClick={() => { pickerChatRef.current = activeChatId; fileInputRef.current?.click(); }}
+                  style={{ ...s.attachBtn, opacity: !mediaEnabled || sending ? 0.45 : 1 }}><Paperclip size={16} /></button>
+                <input ref={inputRef} disabled={sending && !!attachedFile} value={msgText} onChange={e => setMsgText(e.target.value)} placeholder={attachedFile ? "Add a caption (optional)…" : "Type a message…"} style={s.textInput} className="msg-input" />
+                <button type="submit" disabled={!canSend} aria-label="Send message" style={{ ...s.sendBtn, opacity: !canSend ? 0.5 : 1, cursor: !canSend ? "not-allowed" : "pointer" }}>
                   {sending ? <div style={{ ...s.spinner, width: 16, height: 16, borderWidth: 2 }} className="spin" /> : <Send size={15} />}
                 </button>
               </form>

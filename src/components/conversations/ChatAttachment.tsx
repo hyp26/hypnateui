@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Download, Image, FileText } from "lucide-react";
+import { Download, Image, FileText, Video } from "lucide-react";
 import api from "../../lib/api";
 
 export interface ChatAttachmentInfo {
-  kind: "image" | "document";
+  kind: "image" | "video" | "document";
   fileName: string;
 }
 
@@ -12,7 +12,7 @@ export function readChatAttachmentInfo(metadata: unknown): ChatAttachmentInfo | 
   const item = (metadata as { chatAttachment?: unknown }).chatAttachment;
   if (!item || typeof item !== "object") return null;
   const { kind, fileName } = item as Record<string, unknown>;
-  if ((kind !== "image" && kind !== "document") || typeof fileName !== "string") return null;
+  if ((kind !== "image" && kind !== "video" && kind !== "document") || typeof fileName !== "string") return null;
   return { kind, fileName: fileName.replace(/[^A-Za-z0-9._ -]/g, "_").slice(0, 120) || "attachment" };
 }
 
@@ -50,6 +50,7 @@ export function ChatAttachment({ conversationId, messageId, info }: {
         if (info.kind === "image" && !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(response.data.type)) {
           throw new Error("Invalid image type");
         }
+        if (info.kind === "video" && response.data.type !== "video/mp4") throw new Error("Invalid video type");
         // Documents remain downloads, never active inline content.
         const blob = info.kind === "document" ? new Blob([response.data], { type: "application/octet-stream" }) : response.data;
         ownedUrl = URL.createObjectURL(blob);
@@ -75,14 +76,19 @@ export function ChatAttachment({ conversationId, messageId, info }: {
     {phase === "ready" && url && info.kind === "image" ?
       <a href={url} download={info.fileName} aria-label="Download image">
         <img src={url} alt={info.fileName} style={{ display: "block", width: "100%", maxWidth: 280, maxHeight: 280, objectFit: "contain", borderRadius: 8, background: "#f1f5f9" }} />
-      </a> :
+      </a> : phase === "ready" && url && info.kind === "video" ?
+      <div>
+        <video src={url} controls playsInline preload="metadata" aria-label={info.fileName}
+          style={{ display: "block", width: "100%", maxWidth: 280, maxHeight: 300, borderRadius: 8, background: "#0f172a" }} />
+        <a href={url} download={info.fileName} style={{ ...buttonStyle, marginTop: 6 }}><Download size={13} /> Download video</a>
+      </div> :
       <>
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 12, fontWeight: 600 }}>
-          {info.kind === "image" ? <Image size={15} /> : <FileText size={15} />}
+          {info.kind === "image" ? <Image size={15} /> : info.kind === "video" ? <Video size={15} /> : <FileText size={15} />}
           {info.fileName}
         </div>
         {phase === "ready" && url && <a href={url} download={info.fileName} style={buttonStyle}><Download size={13} /> Download file</a>}
-        {phase === "idle" && <button type="button" onClick={retry} style={buttonStyle}>Get {info.kind === "image" ? "image" : "document"}</button>}
+        {phase === "idle" && <button type="button" onClick={retry} style={buttonStyle}>{info.kind === "video" ? "Play video" : "Get " + info.kind}</button>}
         {(phase === "loading" || phase === "pending") && <span role="status" style={{ fontSize: 12, color: "#64748b" }}>{phase === "pending" ? "Processing attachment..." : "Loading attachment..."}</span>}
         {phase === "retry" && <button type="button" onClick={retry} style={buttonStyle}>Retry attachment</button>}
         {phase === "failed" && <span style={{ fontSize: 12, color: "#b91c1c" }}>Attachment unavailable</span>}
