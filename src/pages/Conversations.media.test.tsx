@@ -31,7 +31,7 @@ async function openChat(platform = "TELEGRAM") {
   return await screen.findByLabelText("Attach image or video") as HTMLInputElement;
 }
 
-it.each(["TELEGRAM", "WHATSAPP", "INSTAGRAM"])("uses a native file control and sends an image without a caption for %s", async platform => {
+it.each(["TELEGRAM", "WHATSAPP", "INSTAGRAM", "FACEBOOK"])("uses a native file control and sends an image without a caption for %s", async platform => {
   const input = await openChat(platform);
   expect(input).toBeEnabled();
   expect(input).toHaveAttribute("type", "file");
@@ -68,12 +68,12 @@ it("keeps a selected MP4 after an unconfirmed send and rejects a PDF selection",
   expect(screen.queryByText(/clip\.mp4/)).not.toBeInTheDocument();
 });
 
-it("keeps Instagram drafts and prevents a caption from being silently lost", async () => {
-  const input = await openChat("INSTAGRAM");
+it.each(["INSTAGRAM", "FACEBOOK"])("keeps %s drafts and prevents a caption from being silently lost", async platform => {
+  const input = await openChat(platform);
   fireEvent.change(screen.getByPlaceholderText("Type a message…"), { target: { value: "A caption" } });
   userEvent.upload(input, new File(["image"], "photo.png", { type: "image/png" }));
   expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
-  expect(screen.getByText(/Send Instagram text separately/)).toBeInTheDocument();
+  expect(screen.getByText(/Send (Instagram|Facebook) text separately/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Remove attachment" }));
   expect(screen.getByPlaceholderText("Type a message…")).toHaveValue("A caption");
   expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
@@ -89,7 +89,13 @@ it("remounts the picker when changing customers and ignores a late old selection
   expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
 });
 
-it("does not enable attachments on Facebook before the channel supports media", async () => {
+it("allows a Facebook MP4 and keeps it for manual retry after an unconfirmed send", async () => {
   const input = await openChat("FACEBOOK");
-  expect(input).toBeDisabled();
+  const video = new File(["video"], "facebook.mp4", { type: "video/mp4" });
+  userEvent.upload(input, video);
+  post.mockRejectedValue(new Error("timeout"));
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Media delivery could not be confirmed");
+  expect(screen.getByText(/facebook\.mp4/)).toBeInTheDocument();
+  expect(post.mock.calls[0][1].get("file")).toBe(video);
 });
