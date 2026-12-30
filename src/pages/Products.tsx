@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { useProductStore } from "../stores/useProductStore";
 import { useDebounce } from "../hooks/useDebounce";
 import { ProductsToolbar } from "../components/products/Toolbar";
@@ -61,7 +61,7 @@ export const Products: React.FC = () => {
             {lowStock > 0 && <span className="low-stock-pill">⚠ {lowStock} low stock</span>}
           </p>
         </div>
-        <Link to="/products/new" className="prod-add-btn"><Plus size={15} /> <span>Add Product</span></Link>
+        <div className="prod-header-actions"><Link to="/products/import" className="catalogue-secondary"><Upload size={15} /> <span>Upload Catalogue</span></Link><Link to="/products/new" className="prod-add-btn"><Plus size={15} /> <span>Add Product</span></Link></div>
       </div>
 
       <ProductsToolbar
