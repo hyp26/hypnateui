@@ -1,0 +1,29 @@
+name: Workspace catalogue checks
+
+on:
+  pull_request:
+    paths:
+      - 'src/pages/ImportCatalogue*'
+      - 'src/pages/Products.tsx'
+      - 'src/App.tsx'
+      - 'src/styles/products.css'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/catalogue-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Install locked dependencies and test catalogue flow
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace node:22-bookworm \
+            bash -c 'npx --yes npm@10.9.9 ci --no-audit --no-fund && CI=true npm test -- --watchAll=false --runInBand src/pages/ImportCatalogue.test.tsx && CI=false npm run build'
