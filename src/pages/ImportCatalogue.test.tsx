@@ -43,3 +43,20 @@ test("optional photos use the existing product-upload endpoint before confirmati
   expect(post.mock.calls[2][1].products[0].imageUrl).toBe("https://media.hypnate.in/products/bag.jpg");
   await screen.findByText("Import complete");
 });
+
+test("PDF photo suggestions preview and upload only after confirmation; optional repair is explicit", async () => {
+  post.mockResolvedValueOnce({ data: { products: [{ name: "Bottle", price: 699, stock: 24 }], invalid: 0,
+    photos: [{ id: "photo-1", page: 1, mimeType: "image/jpeg", base64: "/9j/" }], imageMatches: ["photo-1"] } })
+    .mockResolvedValueOnce({ data: { url: "https://media.hypnate.in/products/bottle.jpg" } })
+    .mockResolvedValueOnce({ data: { imported: 0, skipped: 0, updatedImages: 1, total: 1 } });
+  render(<MemoryRouter><ImportCatalogue /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Catalogue file"), { target: { files: [new File(["PDF"], "catalog.pdf", { type: "application/pdf" })] } });
+  fireEvent.click(screen.getByRole("button", { name: "Preview products" }));
+  await screen.findByAltText("Suggested photo for Bottle");
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByLabelText(/Fill missing photos on matching existing products/));
+  fireEvent.click(screen.getByRole("button", { name: "Import 1 product" }));
+  await screen.findByText("Import complete");
+  expect(post.mock.calls[1][0]).toBe("/api/products/upload?mode=cloud");
+  expect(post.mock.calls[2][1]).toEqual({ fillMissingImages: true, products: [{ name: "Bottle", price: 699, stock: 24, category: null, description: null, imageUrl: "https://media.hypnate.in/products/bottle.jpg" }] });
+});
