@@ -164,9 +164,12 @@
 }
 
 .pf-preview {
+    display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    height: auto;
+    max-height: min(50vh, 300px);
+    object-fit: contain;
+    object-position: center;
 }
 
 .pf-remove-img {
