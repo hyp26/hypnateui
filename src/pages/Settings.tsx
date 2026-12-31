@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { SalesAutomationSettings } from "../components/settings/SalesAutomationSettings";
 import {
   User, Building2, Lock, Bell, Share2, Save, MessageCircle,
   Instagram, Facebook, Send, CheckCircle2, Camera, Eye, EyeOff,
@@ -131,6 +132,7 @@ const TABS = [
   { id: "profile", label: "Profile", icon: User },
   { id: "business", label: "Business", icon: Building2 },
   { id: "integrations", label: "Integrations", icon: Share2 },
+  { id: "automation", label: "Sales Automation", icon: MessageCircle },
   { id: "payments", label: "Payments", icon: CreditCard },
   { id: "security", label: "Security", icon: Lock },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -591,6 +593,8 @@ export const Settings: React.FC = () => {
                     <SaveBtn onClick={saveBusiness} />
                   </div>
                 )}
+
+                {activeTab === "automation" && <SalesAutomationSettings />}
 
                 {/* ── INTEGRATIONS ── */}
                 {activeTab === "integrations" && (

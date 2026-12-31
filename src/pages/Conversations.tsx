@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import api from "../lib/api";
+import { SalesConversationControl } from "../components/conversations/SalesConversationControl";
 import { ChatAttachment, readChatAttachmentInfo } from "../components/conversations/ChatAttachment";
 import { getSocket, disconnectSocket } from "../lib/socket";
 import {
@@ -16,6 +17,7 @@ interface Conversation {
   id: number; platform: Platform; status: ConversationStatus;
   customerName: string; customerPhone?: string; unreadCount: number;
   lastMessage?: string; lastMessageAt?: string;
+  salesAutomationOverride?: string;
 }
 interface Message {
   id: number; conversationId: number; sender: MessageSender;
@@ -588,6 +590,7 @@ export const Conversations: React.FC = () => {
               </div>
             </div>
 
+            <SalesConversationControl key={activeChat.id} conversationId={activeChat.id} refreshKey={activeChat.salesAutomationOverride} />
             <div style={s.messages} className="messages-area">
               {msgLoading ? (
                 <div style={{ display: "flex", justifyContent: "center", padding: 40 }}><div style={s.spinner} className="spin" /></div>
@@ -596,12 +599,14 @@ export const Conversations: React.FC = () => {
                   <div key={group.date}>
                     <div style={s.dateDivider}><span style={s.datePill}>{group.date}</span></div>
                     {group.msgs.map(msg => {
-                      const isSeller = msg.sender === "SELLER";
+                      const isSeller = msg.sender === "SELLER" || msg.sender === "BOT";
+                      const isAi = msg.sender === "BOT" || (!!msg.metadata && typeof msg.metadata === "object" && (msg.metadata as {salesAutomation?:unknown}).salesAutomation === true);
                       const attachment = msg.sender === "CUSTOMER" || (isSeller && ["image", "video"].includes(msg.type)) ? readChatAttachmentInfo(msg.metadata) : null;
                       return (
                         <div key={msg.id} style={{ ...s.msgRow, justifyContent: isSeller ? "flex-end" : "flex-start" }} className="msg-row">
                           {!isSeller && <div style={{ ...s.msgAvatar, background: avatarColor(activeChat.customerName) }}>{initials(activeChat.customerName)}</div>}
                           <div style={{ ...s.bubble, background: isSeller ? "linear-gradient(135deg, #FF6B35, #F7931E)" : "#fff", color: isSeller ? "#fff" : "#1e293b", borderRadius: isSeller ? "18px 18px 4px 18px" : "18px 18px 18px 4px", boxShadow: isSeller ? "0 4px 12px rgba(255,107,53,0.3)" : "0 2px 8px rgba(0,0,0,0.08)" }} className="bubble">
+                            {isAi && <span style={{display:"block",fontSize:10,fontWeight:700,marginBottom:4,opacity:.9}}>AI sales agent</span>}
                             {attachment && <ChatAttachment conversationId={msg.conversationId} messageId={msg.id} info={attachment} />}
                             {(!attachment || !/^\[((Telegram|WhatsApp|Instagram|Facebook) (photo|image|video|document)|Image|Video) message\]$/.test(msg.text)) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{msg.text}</p>}
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 4 }}>
