@@ -26,7 +26,7 @@ const navItems = [
   { label: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
   { label: 'Orders', href: '/admin/orders', icon: ShoppingCart },
   { label: 'Content', href: '/admin/content', icon: FileText },
-  { label: 'Tickets', href: '/admin/tickets', icon: MessageSquare, badge: 5 },
+  { label: 'Tickets', href: '/admin/tickets', icon: MessageSquare },
   { label: 'FAQ', href: '/admin/faq', icon: HelpCircle },
   { label: 'Announcements', href: '/admin/announcements', icon: Megaphone },
   { label: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
@@ -43,6 +43,8 @@ export const AdminSidebar = () => {
 
   const canManageAdminUsers = Boolean(adminUser && hasPermission('VIEW_ADMIN_USERS'));
 
+  const isSupport = adminUser?.role==="SUPPORT";
+  const allowedSupportPaths=["/admin/sellers","/admin/customers","/admin/subscriptions","/admin/orders","/admin/tickets"];
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(`${href}/`);
 
@@ -84,7 +86,7 @@ export const AdminSidebar = () => {
 
         <nav className="admin-sidebar__nav">
           <div className="admin-sidebar__nav-list">
-            {navItems.map((item) => {
+            {navItems.filter(item=>!isSupport||allowedSupportPaths.includes(item.href)).map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
 
@@ -99,7 +101,6 @@ export const AdminSidebar = () => {
                 >
                   <Icon className="admin-nav-item__icon" size={19} strokeWidth={1.9} />
                   <span className="admin-nav-item__label">{item.label}</span>
-                  {item.badge && <span className="admin-nav-item__badge">{item.badge}</span>}
                 </Link>
               );
             })}

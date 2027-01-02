@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import RecordEditor from '../components/RecordEditor';
 import { Plus } from 'lucide-react';
 import { adminAnnouncementsApi, getApiErrorMessage } from '../lib/adminApi';
 import type { Announcement } from '../types';
@@ -9,9 +9,11 @@ import AnnouncementList from '../components/Announcements/AnnouncementList';
 import '../styles/Announcements.css';
 
 const typeOptions = ['All', 'Feature', 'Maintenance', 'General', 'Security'];
-const statusOptions = ['All', 'Published', 'Draft', 'Expired'];
+const statusOptions = ['All', 'Published', 'Draft', 'Archived', 'Expired'];
 
 export const Announcements: React.FC = () => {
+  const [editor,setEditor]=useState<Announcement|null|undefined>(undefined);
+  const [refresh,setRefresh]=useState(0);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -20,7 +22,7 @@ export const Announcements: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false;setIsLoading(true);setLoadError(null);
 
     adminAnnouncementsApi
       .list({ limit: 100 })
@@ -38,7 +40,7 @@ export const Announcements: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh]);
 
   const filteredAnnouncements = useMemo(() => {
     const now = new Date();
@@ -65,7 +67,7 @@ export const Announcements: React.FC = () => {
           announcement.status === 'PUBLISHED' &&
           !isExpired) ||
         (statusFilter === 'Draft' && announcement.status === 'DRAFT') ||
-        (statusFilter === 'Expired' && isExpired);
+        (statusFilter === 'Archived' && announcement.status === 'ARCHIVED') || (statusFilter === 'Expired' && isExpired);
 
       return matchesSearch && matchesType && matchesStatus;
     });
@@ -87,13 +89,10 @@ export const Announcements: React.FC = () => {
           </p>
         </div>
 
-        <Link
-          to="/admin/announcements"
-          className="announcements-primary-button"
-        >
+        <button type="button" onClick={()=>setEditor(null)} className="announcements-primary-button">
           <Plus size={17} />
           Create Announcement
-        </Link>
+        </button>
       </header>
 
       <AnnouncementStats announcements={announcements} />
@@ -121,8 +120,9 @@ export const Announcements: React.FC = () => {
       <AnnouncementList
         announcements={announcements}
         filteredAnnouncements={filteredAnnouncements}
-        isLoading={isLoading}
+        isLoading={isLoading} onCreate={()=>setEditor(null)} onEdit={setEditor}
       />
+      {editor!==undefined&&<RecordEditor key={editor?.id??"new"} title={editor?"Edit announcement":"Create announcement"} fields={[{name:"title",label:"Title",value:editor?.title,required:true},{name:"content",label:"Content",value:editor?.content,type:"textarea",required:true},{name:"type",label:"Type",type:"select",value:editor?.type??"GENERAL",options:["GENERAL","MAINTENANCE","FEATURE","SECURITY"]},{name:"status",label:"Status",type:"select",value:editor?.status??"DRAFT",options:["DRAFT","PUBLISHED","ARCHIVED"]},{name:"priority",label:"Priority",type:"select",value:editor?.priority??"MEDIUM",options:["LOW","MEDIUM","HIGH","CRITICAL"]},{name:"targetAudience",label:"Audience",type:"select",value:editor?.targetAudience??"ALL",options:["ALL","SELLERS","CUSTOMERS"]}]} onClose={()=>setEditor(undefined)} onSave={async v=>{const payload={...v,startsAt:editor?.startsAt??undefined,endsAt:editor?.endsAt??undefined};if(editor)await adminAnnouncementsApi.update(editor.id,payload);else await adminAnnouncementsApi.create(payload);setRefresh(x=>x+1);}} onDelete={editor?async()=>{await adminAnnouncementsApi.remove(editor.id);setRefresh(x=>x+1);}:undefined}/>}
     </div>
   );
 };

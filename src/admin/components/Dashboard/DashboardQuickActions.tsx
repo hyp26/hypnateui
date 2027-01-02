@@ -3,8 +3,8 @@ import { Activity, Clock, Plus, Store } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const actions = [
-  { id: 'seller', title: 'Add Seller', description: 'Manually add a new seller', path: '/admin/sellers', icon: Store, tone: 'teal' },
-  { id: 'announcement', title: 'Create Announcement', description: 'Broadcast to all users', path: '/admin/announcements', icon: Plus, tone: 'purple' },
+  { id: 'seller', title: 'Manage Sellers', description: 'Review seller accounts and access', path: '/admin/sellers', icon: Store, tone: 'teal' },
+  { id: 'announcement', title: 'Announcements', description: 'Manage platform announcements', path: '/admin/announcements', icon: Plus, tone: 'purple' },
   { id: 'tickets', title: 'View Tickets', description: 'Check pending support tickets', path: '/admin/tickets', icon: Activity, tone: 'orange' },
   { id: 'settings', title: 'System Settings', description: 'Configure platform settings', path: '/admin/settings', icon: Clock, tone: 'red' },
 ] as const;

@@ -38,6 +38,8 @@ const AdminLoginGuard = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+const AdminOnly = ({children}:{children:React.ReactNode})=>{const role=useAdminStore(s=>s.adminUser?.role);return role==="ADMIN"||role==="SUPER_ADMIN"?<>{children}</>:<Navigate to="/admin/tickets" replace/>;};
+
 const AdminUsersGuard = ({ children }: { children: React.ReactNode }) => {
   const adminUser = useAdminStore((state) => state.adminUser);
   const hasPermission = useAdminStore((state) => state.hasPermission);
@@ -69,18 +71,18 @@ export const AdminApp = () => (
       }
     >
       <Route index element={<Navigate to="dashboard" replace />} />
-      <Route path="dashboard" element={<Dashboard />} />
+      <Route path="dashboard" element={<AdminOnly><Dashboard /></AdminOnly>} />
       <Route path="sellers" element={<Sellers />} />
       <Route path="customers" element={<Customers />} />
       <Route path="subscriptions" element={<Subscriptions />} />
       <Route path="orders" element={<Orders />} />
-      <Route path="content" element={<Content />} />
+      <Route path="content" element={<AdminOnly><Content /></AdminOnly>} />
       <Route path="tickets" element={<Tickets />} />
-      <Route path="faq" element={<FAQ />} />
-      <Route path="announcements" element={<Announcements />} />
-      <Route path="analytics" element={<Analytics />} />
-      <Route path="settings" element={<Settings />} />
-      <Route path="audit-logs" element={<AuditLogs />} />
+      <Route path="faq" element={<AdminOnly><FAQ /></AdminOnly>} />
+      <Route path="announcements" element={<AdminOnly><Announcements /></AdminOnly>} />
+      <Route path="analytics" element={<AdminOnly><Analytics /></AdminOnly>} />
+      <Route path="settings" element={<AdminOnly><Settings /></AdminOnly>} />
+      <Route path="audit-logs" element={<AdminOnly><AuditLogs /></AdminOnly>} />
       <Route
         path="admin-users"
         element={

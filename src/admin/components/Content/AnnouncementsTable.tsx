@@ -1,5 +1,6 @@
 import React from 'react';
-import { Megaphone, MoreVertical } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Megaphone } from 'lucide-react';
 import type { Announcement } from '../../types';
 
 interface AnnouncementsTableProps {
@@ -92,13 +93,7 @@ const AnnouncementsTable: React.FC<AnnouncementsTableProps> = ({
               </td>
 
               <td className="content-table__actions">
-                <button
-                  type="button"
-                  className="content-icon-button"
-                  aria-label={`Actions for ${announcement.title}`}
-                >
-                  <MoreVertical size={18} />
-                </button>
+                <Link to="/admin/announcements" aria-label="Open announcement management">Manage</Link>
               </td>
             </tr>
           ))}

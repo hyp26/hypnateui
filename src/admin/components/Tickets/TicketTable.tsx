@@ -1,10 +1,9 @@
 import React from 'react';
 import {
-  CheckCircle,
   Headphones,
   MoreVertical,
-  Trash2,
 } from 'lucide-react';
+import {exportCsv} from '../../lib/exportCsv';
 import type { Ticket } from '../../types';
 
 interface TicketTableProps {
@@ -14,6 +13,8 @@ interface TicketTableProps {
   selectedTickets: string[];
   onToggle: (id: string) => void;
   onSelectAll: () => void;
+  onManage:(ticket:Ticket)=>void;
+  page:number;pages:number;onPage:(page:number)=>void;
 }
 
 const getStatusClass = (status: string) => {
@@ -52,7 +53,7 @@ const TicketTable: React.FC<TicketTableProps> = ({
   isLoading,
   selectedTickets,
   onToggle,
-  onSelectAll,
+  onSelectAll,onManage,page,pages,onPage,
 }) => {
   const visibleIds = filteredTickets.map((ticket) => ticket.id);
   const allVisibleSelected =
@@ -76,7 +77,7 @@ const TicketTable: React.FC<TicketTableProps> = ({
         <div className="ticket-state">
           <Headphones size={48} />
           <h3>No tickets found</h3>
-          <p>Try adjusting your filters or create a new ticket.</p>
+          <p>Try adjusting your filters or create a new ticket.</p><button type="button" disabled={page<=1} onClick={()=>onPage(page-1)}>Previous page</button><button type="button" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next page</button>
         </div>
       </section>
     );
@@ -96,13 +97,10 @@ const TicketTable: React.FC<TicketTableProps> = ({
         </label>
 
         <div className="ticket-bulk-actions">
-          <button type="button" className="ticket-action-button">
+          <button type="button" className="ticket-action-button" onClick={()=>exportCsv("hypnate-tickets.csv",["ID","Subject","Priority","Status","Seller"],filteredTickets.filter(t=>!selectedTickets.length||selectedTickets.includes(t.id)).map(t=>[t.id,t.subject,t.priority,t.status,t.sellerId]))}>
             Export CSV
           </button>
-          <button type="button" className="ticket-action-button ticket-action-button--danger">
-            <Trash2 size={15} />
-            Delete Selected
-          </button>
+
         </div>
       </div>
 
@@ -195,7 +193,7 @@ const TicketTable: React.FC<TicketTableProps> = ({
                   <button
                     type="button"
                     className="ticket-icon-button"
-                    aria-label={`Actions for ${ticket.id}`}
+                    aria-label={`Actions for ${ticket.id}`} onClick={()=>onManage(ticket)}
                   >
                     <MoreVertical size={18} />
                   </button>
@@ -208,14 +206,14 @@ const TicketTable: React.FC<TicketTableProps> = ({
 
       <div className="ticket-pagination">
         <span>
-          Showing {filteredTickets.length} of {tickets.length} tickets
+          Page {page} of {pages} · {filteredTickets.length} tickets
         </span>
 
         <div className="ticket-pagination__buttons">
-          <button type="button" disabled>
+          <button type="button" disabled={page<=1} onClick={()=>onPage(page-1)}>
             Previous
           </button>
-          <button type="button" disabled>
+          <button type="button" disabled={page>=pages} onClick={()=>onPage(page+1)}>
             Next
           </button>
         </div>

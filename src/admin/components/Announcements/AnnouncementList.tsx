@@ -1,18 +1,20 @@
 import React from 'react';
-import { AlertCircle, Calendar, Clock, Edit, Eye, Info, Megaphone, MoreVertical, Plus, Trash2, XCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AlertCircle, Calendar, Clock, Edit, Info, Megaphone, MoreVertical, Plus, XCircle } from 'lucide-react';
+
 import type { Announcement } from '../../types';
 
 interface AnnouncementListProps {
   announcements: Announcement[];
   filteredAnnouncements: Announcement[];
   isLoading: boolean;
+  onCreate:()=>void;
+  onEdit:(announcement:Announcement)=>void;
 }
 
 const AnnouncementList: React.FC<AnnouncementListProps> = ({
   announcements,
   filteredAnnouncements,
-  isLoading,
+  isLoading,onCreate,onEdit,
 }) => {
   const getTypeBadge = (type: string) => {
     const normalizedType = type.toUpperCase();
@@ -51,9 +53,10 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
   const getStatusBadge = (announcement: Announcement) => {
     const isExpired =
       announcement.status === 'PUBLISHED' &&
-      !!announcement.expiresAt &&
-      new Date(announcement.expiresAt) <= new Date();
+      !!(announcement.expiresAt||announcement.endsAt) &&
+      new Date(announcement.expiresAt||announcement.endsAt||"") <= new Date();
 
+    if (announcement.status === "ARCHIVED") return <span className="announcement-status announcement-status--draft">Archived</span>;
     if (announcement.status === 'DRAFT') {
       return (
         <span className="announcement-status announcement-status--draft">
@@ -95,13 +98,10 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
           <Megaphone size={48} />
           <h3>No announcements found</h3>
           <p>Try adjusting your filters or create a new announcement.</p>
-          <Link
-            to="/admin/announcements/new"
-            className="announcements-primary-button"
-          >
+          <button type="button" onClick={onCreate} className="announcements-primary-button">
             <Plus size={16} />
             Create Announcement
-          </Link>
+          </button>
         </div>
       </section>
     );
@@ -113,8 +113,8 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
         {filteredAnnouncements.map((announcement) => {
           const isActive =
             announcement.status === 'PUBLISHED' &&
-            (!announcement.expiresAt ||
-              new Date(announcement.expiresAt) > new Date());
+            (!(announcement.expiresAt||announcement.endsAt) ||
+              new Date(announcement.expiresAt||announcement.endsAt||"") > new Date());
 
           return (
             <article className="announcement-item" key={announcement.id}>
@@ -145,7 +145,7 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
                   <button
                     type="button"
                     className="announcement-more-button"
-                    aria-label={`Actions for ${announcement.title}`}
+                    aria-label={`Actions for ${announcement.title}`} onClick={()=>onEdit(announcement)}
                   >
                     <MoreVertical size={18} />
                   </button>
@@ -167,11 +167,11 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
                       )}
                     </span>
 
-                    {announcement.expiresAt && (
+                    {(announcement.expiresAt||announcement.endsAt) && (
                       <span>
                         <Clock size={14} />
                         Expires:{' '}
-                        {new Date(announcement.expiresAt).toLocaleDateString(
+                        {new Date(announcement.expiresAt||announcement.endsAt||"").toLocaleDateString(
                           'en-GB',
                         )}
                       </span>
@@ -179,15 +179,11 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
                   </div>
 
                   <div className="announcement-item__actions">
-                    <button type="button" className="announcement-action announcement-action--view">
-                      <Eye size={14} /> View
-                    </button>
-                    <button type="button" className="announcement-action announcement-action--edit">
+
+                    <button type="button" className="announcement-action announcement-action--edit" onClick={()=>onEdit(announcement)}>
                       <Edit size={14} /> Edit
                     </button>
-                    <button type="button" className="announcement-action announcement-action--delete">
-                      <Trash2 size={14} /> Delete
-                    </button>
+
                   </div>
                 </div>
               </div>

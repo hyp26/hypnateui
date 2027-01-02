@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import AdminDialog from '../components/AdminDialog';
 import { adminCustomersApi, getApiErrorMessage } from '../lib/adminApi';
 import type { Customer } from '../types';
 import CustomersStats from '../components/Customers/CustomersStats';
@@ -24,6 +23,8 @@ const formatCurrency = (amount: number) =>
   }).format(amount);
 
 export const Customers: React.FC = () => {
+  const [detail,setDetail]=useState<Customer|null>(null);
+  const [page,setPage]=useState(1),[pages,setPages]=useState(1);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -34,14 +35,14 @@ export const Customers: React.FC = () => {
   const [selectedCustomers, setSelectedCustomers] = useState<Array<string | number>>([]);
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false;setIsLoading(true);setLoadError(null);setSelectedCustomers([]);
 
     adminCustomersApi
-      .list({ limit: 100 })
+      .list({ limit: 25,page,search:searchQuery.trim()||undefined })
       .then((response) => {
         if (cancelled) return;
         setCustomers(response.data as unknown as Customer[]);
-        setTotalCount(response.total);
+        setTotalCount(response.total);setPages(response.totalPages);
         setIsLoading(false);
       })
       .catch((error) => {
@@ -53,7 +54,7 @@ export const Customers: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page,searchQuery]);
 
   const filteredCustomers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -106,7 +107,7 @@ export const Customers: React.FC = () => {
   };
 
   const clearFilters = () => {
-    setSearchQuery('');
+    setPage(1);setSearchQuery('');
     setStatusFilter('All');
     setSortBy('newest');
   };
@@ -120,13 +121,10 @@ export const Customers: React.FC = () => {
       <header className="customers-page__header">
         <div>
           <h1 className="customers-page__title">Customers</h1>
-          <p className="customers-page__subtitle">Manage all customers on the Hypnate platform</p>
+          <p className="customers-page__subtitle">Manage customer accounts · summary and local filters reflect the current page</p>
         </div>
 
-        <Link to="/admin/customers" className="customers-primary-button">
-          <Plus size={17} strokeWidth={2.2} />
-          Add Customer
-        </Link>
+
       </header>
 
       <CustomersStats
@@ -148,7 +146,7 @@ export const Customers: React.FC = () => {
         sortBy={sortBy}
         statusOptions={statusOptions}
         sortOptions={sortOptions}
-        onSearchChange={setSearchQuery}
+        onSearchChange={v=>{setSearchQuery(v);setPage(1);}}
         onStatusChange={setStatusFilter}
         onSortChange={setSortBy}
         onClear={clearFilters}
@@ -161,16 +159,17 @@ export const Customers: React.FC = () => {
         selectedCustomers={selectedCustomers}
         onToggle={toggleCustomerSelection}
         onSelectAll={selectAllVisible}
-        formatCurrency={formatCurrency}
+        formatCurrency={formatCurrency} onManage={setDetail}
       />
 
       <div className="customers-page__footer">
-        <span>Showing {filteredCustomers.length} of {totalCount || customers.length} customers</span>
+        <span>Page {page} of {pages} · {filteredCustomers.length} matching rows · {totalCount} server results</span>
         <div className="customers-page__pagination">
-          <button type="button" className="customers-secondary-button" disabled>Previous</button>
-          <button type="button" className="customers-secondary-button" disabled>Next</button>
+          <button type="button" className="customers-secondary-button" disabled={page<=1||isLoading} onClick={()=>setPage(v=>v-1)}>Previous</button>
+          <button type="button" className="customers-secondary-button" disabled={page>=pages||isLoading} onClick={()=>setPage(v=>v+1)}>Next</button>
         </div>
       </div>
+      {detail&&<AdminDialog title={`${detail.firstName} ${detail.lastName}`} onClose={()=>setDetail(null)}><p>Customer ID: {detail.id}</p><p>Email: {detail.email||"—"}</p><p>Phone: {detail.phone||"—"}</p><p>Orders: {detail.totalOrders} · Total spent: {formatCurrency(detail.totalSpent)}</p></AdminDialog>}
     </div>
   );
 };

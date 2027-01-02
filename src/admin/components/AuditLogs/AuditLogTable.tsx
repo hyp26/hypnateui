@@ -17,12 +17,13 @@ interface AuditLogTableProps {
   logs: AuditLog[];
   filteredLogs: AuditLog[];
   isLoading: boolean;
+  page:number;pages:number;onPage:(page:number)=>void;
 }
 
 const AuditLogTable: React.FC<AuditLogTableProps> = ({
   logs,
   filteredLogs,
-  isLoading,
+  isLoading,page,pages,onPage,
 }) => {
   const [expandedId, setExpandedId] = React.useState<number | string | null>(null);
 
@@ -65,7 +66,7 @@ const AuditLogTable: React.FC<AuditLogTableProps> = ({
     return (
       <div className="auditlogs-state">
         <Clock size={48} />
-        <h3>No audit logs found</h3>
+        <h3>No audit logs found</h3><button type="button" disabled={page<=1} onClick={()=>onPage(page-1)}>Previous page</button><button type="button" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next page</button>
         <p>Try adjusting your filters.</p>
       </div>
     );
@@ -197,11 +198,11 @@ const AuditLogTable: React.FC<AuditLogTableProps> = ({
 
       <div className="auditlogs-table-footer">
         <span>
-          Showing {filteredLogs.length} of {logs.length} logs
+          Page {page} of {pages} · {filteredLogs.length} matching logs
         </span>
         <div className="auditlogs-pagination">
-          <button type="button" disabled>Previous</button>
-          <button type="button" disabled>Next</button>
+          <button type="button" disabled={page<=1} onClick={()=>onPage(page-1)}>Previous</button>
+          <button type="button" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next</button>
         </div>
       </div>
     </>

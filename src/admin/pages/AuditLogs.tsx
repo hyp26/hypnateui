@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {exportCsv} from '../lib/exportCsv';
 import { Download } from 'lucide-react';
 import { adminAuditLogsApi, getApiErrorMessage, type AdminAuditLog } from '../lib/adminApi';
 import type { AuditLog } from '../types';
@@ -40,6 +41,7 @@ const entityOptions = [
 ];
 
 export const AuditLogs: React.FC = () => {
+  const [page,setPage]=useState(1),[pages,setPages]=useState(1);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -49,13 +51,13 @@ export const AuditLogs: React.FC = () => {
   const [dateRange, setDateRange] = useState('All');
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false;setIsLoading(true);setLoadError(null);
 
     adminAuditLogsApi
-      .list({ limit: 100 })
+      .list({limit:25,page,action:actionFilter==="All"?undefined:actionFilter,search:searchQuery.trim()||undefined})
       .then((response) => {
         if (cancelled) return;
-        setAuditLogs(response.data.map(mapApiLog));
+        setAuditLogs(response.data.map(mapApiLog));setPages(response.totalPages);
         setIsLoading(false);
       })
       .catch((error) => {
@@ -67,7 +69,7 @@ export const AuditLogs: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page,actionFilter,searchQuery]);
 
   const filteredLogs = useMemo(() => {
     let filtered = [...auditLogs];
@@ -92,7 +94,7 @@ export const AuditLogs: React.FC = () => {
     }
 
     if (entityFilter !== 'All') {
-      filtered = filtered.filter((log) => log.entity === entityFilter);
+      filtered = filtered.filter((log) => log.entity?.toUpperCase() === entityFilter);
     }
 
     if (dateRange !== 'All') {
@@ -119,7 +121,7 @@ export const AuditLogs: React.FC = () => {
   }, [auditLogs, searchQuery, actionFilter, entityFilter, dateRange]);
 
   const clearFilters = () => {
-    setSearchQuery('');
+    setPage(1);setSearchQuery('');
     setActionFilter('All');
     setEntityFilter('All');
     setDateRange('All');
@@ -136,32 +138,7 @@ export const AuditLogs: React.FC = () => {
       ipAddress: log.ipAddress ?? '',
     }));
 
-    const header = Object.keys(rows[0] ?? {
-      timestamp: '',
-      action: '',
-      entity: '',
-      entityId: '',
-      userEmail: '',
-      userId: '',
-      ipAddress: '',
-    });
-
-    const csv = [
-      header.join(','),
-      ...rows.map((row) =>
-        header
-          .map((key) => `"${String(row[key as keyof typeof row]).replace(/"/g, '""')}"`)
-          .join(','),
-      ),
-    ].join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'hypnate-audit-logs.csv';
-    anchor.click();
-    URL.revokeObjectURL(url);
+    exportCsv("hypnate-audit-logs.csv",["timestamp","action","entity","entityId","userEmail","userId","ipAddress"],rows.map(r=>[r.timestamp,r.action,r.entity,r.entityId,r.userEmail,r.userId,r.ipAddress]));
   };
 
   return (
@@ -196,8 +173,8 @@ export const AuditLogs: React.FC = () => {
           dateRange={dateRange}
           actionOptions={actionOptions}
           entityOptions={entityOptions}
-          onSearchChange={setSearchQuery}
-          onActionChange={setActionFilter}
+          onSearchChange={v=>{setSearchQuery(v);setPage(1);}}
+          onActionChange={v=>{setActionFilter(v);setPage(1);}}
           onEntityChange={setEntityFilter}
           onDateRangeChange={setDateRange}
           onClear={clearFilters}
@@ -208,7 +185,7 @@ export const AuditLogs: React.FC = () => {
         <AuditLogTable
           logs={auditLogs}
           filteredLogs={filteredLogs}
-          isLoading={isLoading}
+          isLoading={isLoading} page={page} pages={pages} onPage={setPage}
         />
       </section>
     </div>

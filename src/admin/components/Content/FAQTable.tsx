@@ -1,5 +1,6 @@
 import React from 'react';
-import { HelpCircle, MoreVertical } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { HelpCircle } from 'lucide-react';
 import type { FAQItem } from '../../types';
 
 interface FAQTableProps {
@@ -78,13 +79,7 @@ const FAQTable: React.FC<FAQTableProps> = ({ faqs, isLoading }) => {
               </td>
 
               <td className="content-table__actions">
-                <button
-                  type="button"
-                  className="content-icon-button"
-                  aria-label={`Actions for ${faq.question}`}
-                >
-                  <MoreVertical size={18} />
-                </button>
+                <Link to="/admin/faq" aria-label="Open faq management">Manage</Link>
               </td>
             </tr>
           ))}
