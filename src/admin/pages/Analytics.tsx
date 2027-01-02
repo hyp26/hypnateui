@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
+import {exportCsv} from '../lib/exportCsv';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -364,7 +365,7 @@ export const Analytics: React.FC = () => {
             <option value="1y">Last 12 months</option>
           </select>
 
-          <button type="button" className="analytics-export-button">
+          <button type="button" className="analytics-export-button" disabled={!dailyRevenue} onClick={()=>exportCsv("hypnate-analytics-revenue.csv",["Date",...(dailyRevenue?.datasets??[]).map(d=>d.label??"Value")],(dailyRevenue?.labels??[]).map((label,i)=>[label,...(dailyRevenue?.datasets??[]).map(d=>d.data[i])]))}>
             <Download size={16} />
             Export
           </button>
@@ -384,9 +385,9 @@ export const Analytics: React.FC = () => {
           title="Daily Revenue"
           actions={
             <div className="analytics-period-buttons">
-              <button type="button">7D</button>
-              <button type="button" className="is-active">30D</button>
-              <button type="button">90D</button>
+              <button type="button" onClick={()=>handleTimeRangeChange("7d")} className={timeRange==="7d"?"is-active":""}>7D</button>
+              <button type="button" onClick={()=>handleTimeRangeChange("30d")} className={timeRange==="30d"?"is-active":""}>30D</button>
+              <button type="button" onClick={()=>handleTimeRangeChange("90d")} className={timeRange==="90d"?"is-active":""}>90D</button>
             </div>
           }
         >

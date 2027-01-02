@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import RecordEditor from '../components/RecordEditor';
 import { Plus } from 'lucide-react';
 import { adminFaqApi, getApiErrorMessage } from '../lib/adminApi';
 import type { FAQItem } from '../types';
@@ -23,6 +23,8 @@ const categoryOptions = [
 const statusOptions = ['All', 'Published', 'Draft'];
 
 export const FAQ: React.FC = () => {
+  const [editor,setEditor]=useState<FAQItem|null|undefined>(undefined);
+  const [refresh,setRefresh]=useState(0);
   const [faqs, setFaqs] = useState<FAQItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export const FAQ: React.FC = () => {
   const [expandedFAQ, setExpandedFAQ] = useState<string | number | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false;setIsLoading(true);setLoadError(null);
 
     adminFaqApi
       .list({ limit: 100 })
@@ -50,7 +52,7 @@ export const FAQ: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh]);
 
   const filteredFAQs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -86,10 +88,10 @@ export const FAQ: React.FC = () => {
           <p className="faq-page__subtitle">Manage frequently asked questions</p>
         </div>
 
-        <Link to="/admin/faq" className="faq-primary-button">
+        <button type="button" onClick={()=>setEditor(null)} className="faq-primary-button">
           <Plus size={17} />
           Add FAQ
-        </Link>
+        </button>
       </header>
 
       <FAQStats faqs={faqs} />
@@ -119,8 +121,10 @@ export const FAQ: React.FC = () => {
         filteredFAQs={filteredFAQs}
         isLoading={isLoading}
         expandedFAQ={expandedFAQ}
+        onCreate={()=>setEditor(null)} onEdit={setEditor}
         onToggle={(id) => setExpandedFAQ(expandedFAQ === id ? null : id)}
       />
+      {editor!==undefined&&<RecordEditor key={editor?.id??"new"} title={editor?"Edit FAQ":"Add FAQ"} fields={[{name:"question",label:"Question",value:editor?.question,required:true},{name:"answer",label:"Answer",value:editor?.answer,type:"textarea",required:true},{name:"category",label:"Category",value:editor?.category??"General",required:true},{name:"order",label:"Order",value:String(editor?.order??0),type:"number",required:true},{name:"isPublished",label:"Published",type:"checkbox",value:String(editor?.isPublished??false)}]} onClose={()=>setEditor(undefined)} onSave={async v=>{const payload={...v,order:Number(v.order),isPublished:v.isPublished==="true",tags:editor?.tags??[]};if(editor)await adminFaqApi.update(editor.id,payload);else await adminFaqApi.create(payload);setRefresh(x=>x+1);}} onDelete={editor?async()=>{await adminFaqApi.remove(editor.id);setRefresh(x=>x+1);}:undefined}/>}
     </div>
   );
 };

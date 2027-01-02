@@ -14,6 +14,7 @@ interface OrdersTableProps {
   orders: Order[];
   isLoading: boolean;
   formatCurrency: (amount: number) => string;
+  onManage:(order:Order)=>void;
 }
 
 const getStatusBadge = (status: Order['status']) => {
@@ -61,7 +62,7 @@ const getPaymentBadge = (status: Order['paymentStatus']) => {
 const OrdersTable: React.FC<OrdersTableProps> = ({
   orders,
   isLoading,
-  formatCurrency,
+  formatCurrency,onManage,
 }) => {
   if (isLoading) {
     return (
@@ -146,7 +147,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   <button
                     type="button"
                     className="orders-icon-button"
-                    aria-label={`Actions for ${order.id}`}
+                    aria-label={`Actions for ${order.id}`} onClick={()=>onManage(order)}
                   >
                     <MoreVertical size={18} />
                   </button>

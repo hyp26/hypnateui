@@ -57,6 +57,9 @@ export interface AdminUser {
 }
 
 export interface Seller {
+  salesAutomationAllowed?: boolean;
+  salesAutomationGlobalEnabled?: boolean;
+  salesAutomationMode?: string;
   id: string | number;
   email: string;
   businessName: string;

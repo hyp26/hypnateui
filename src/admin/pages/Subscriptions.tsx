@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Gift, Plus } from 'lucide-react';
+import { Gift } from 'lucide-react';
 import { adminSellersApi, adminSubscriptionsApi, getApiErrorMessage, type AdminSeller } from '../lib/adminApi';
 import { useAdminStore } from '../stores/useAdminStore';
 import type { Subscription } from '../types';
@@ -27,6 +27,7 @@ export const Subscriptions: React.FC = () => {
   // users with HTTP 403.
   const canManageFreeAccess = adminUser?.role === 'SUPER_ADMIN';
 
+  const [page,setPage]=useState(1),[pages,setPages]=useState(1);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [grantSellers, setGrantSellers] = useState<AdminSeller[]>([]);
   const [isGrantsLoading, setIsGrantsLoading] = useState(true);
@@ -43,9 +44,9 @@ export const Subscriptions: React.FC = () => {
 
   const loadSubscriptions = () => {
     adminSubscriptionsApi
-      .list({ limit: 100 })
+      .list({ limit:25,page,status:statusFilter==="All"?undefined:statusFilter.toUpperCase().replace(" ","_"),plan:planFilter==="All"?undefined:planFilter.toLowerCase() })
       .then((response) => {
-        setSubscriptions(response.data as unknown as Subscription[]);
+        setSubscriptions(response.data as unknown as Subscription[]);setPages(response.totalPages??1);
         setIsLoading(false);
       })
       .catch((error) => {
@@ -74,10 +75,10 @@ export const Subscriptions: React.FC = () => {
     let cancelled = false;
 
     adminSubscriptionsApi
-      .list({ limit: 100 })
+      .list({ limit:25,page,status:statusFilter==="All"?undefined:statusFilter.toUpperCase().replace(" ","_"),plan:planFilter==="All"?undefined:planFilter.toLowerCase() })
       .then((response) => {
         if (cancelled) return;
-        setSubscriptions(response.data as unknown as Subscription[]);
+        setSubscriptions(response.data as unknown as Subscription[]);setPages(response.totalPages??1);
         setIsLoading(false);
       })
       .catch((error) => {
@@ -101,7 +102,7 @@ export const Subscriptions: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page,statusFilter,planFilter]);
 
   const refreshAfterGrantChange = () => {
     setGrantModalSeller(null);
@@ -138,7 +139,7 @@ export const Subscriptions: React.FC = () => {
     .reduce((sum, s) => sum + s.amount, 0);
 
   const clearFilters = () => {
-    setSearchQuery('');
+    setPage(1);setSearchQuery('');
     setStatusFilter('All');
     setPlanFilter('All');
     setBillingFilter('All');
@@ -149,7 +150,7 @@ export const Subscriptions: React.FC = () => {
       <header className="subscriptions-page__header">
         <div>
           <h1 className="subscriptions-page__title">Subscriptions</h1>
-          <p className="subscriptions-page__subtitle">Manage all subscriptions and billing</p>
+          <p className="subscriptions-page__subtitle">Review subscriptions · summary and local filters reflect the current page</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {canManageFreeAccess && (
@@ -162,7 +163,7 @@ export const Subscriptions: React.FC = () => {
               <Gift size={15} /> Grant Free Access
             </button>
           )}
-          <Link to="/admin/subscriptions" className="subscriptions-primary-button"><Plus size={17} />Add Subscription</Link>
+          <Link to="/admin/sellers" className="subscriptions-primary-button">Manage seller access</Link>
         </div>
       </header>
       <SubscriptionsStats
@@ -185,18 +186,18 @@ export const Subscriptions: React.FC = () => {
         planOptions={planOptions}
         billingOptions={billingOptions}
         onSearchChange={setSearchQuery}
-        onStatusChange={setStatusFilter}
-        onPlanChange={setPlanFilter}
+        onStatusChange={v=>{setStatusFilter(v);setPage(1);}}
+        onPlanChange={v=>{setPlanFilter(v);setPage(1);}}
         onBillingChange={setBillingFilter}
         onClear={clearFilters}
       />
       <SubscriptionsTable subscriptions={filteredSubscriptions} isLoading={isLoading} formatCurrency={formatCurrency} />
       {!isLoading && (
         <footer className="subscriptions-page__footer">
-          <span>Showing {filteredSubscriptions.length} of {subscriptions.length} subscriptions</span>
+          <span>Page {page} of {pages} · {filteredSubscriptions.length} matching rows</span>
           <div className="subscriptions-page__pagination">
-            <button type="button" className="subscriptions-secondary-button" disabled>Previous</button>
-            <button type="button" className="subscriptions-secondary-button" disabled>Next</button>
+            <button type="button" className="subscriptions-secondary-button" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Previous</button>
+            <button type="button" className="subscriptions-secondary-button" disabled={page>=pages} onClick={()=>setPage(v=>v+1)}>Next</button>
           </div>
         </footer>
       )}

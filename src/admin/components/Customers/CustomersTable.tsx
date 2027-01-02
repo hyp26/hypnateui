@@ -1,5 +1,6 @@
 import React from 'react';
-import { MoreVertical, Trash2, Users } from 'lucide-react';
+import { MoreVertical, Users } from 'lucide-react';
+import {exportCsv} from '../../lib/exportCsv';
 import type { Customer } from '../../types';
 
 interface CustomersTableProps {
@@ -10,6 +11,7 @@ interface CustomersTableProps {
   onToggle: (id: string | number) => void;
   onSelectAll: () => void;
   formatCurrency: (amount: number) => string;
+  onManage:(customer:Customer)=>void;
 }
 
 const getStatusClass = (status: string) =>
@@ -23,7 +25,7 @@ const CustomersTable: React.FC<CustomersTableProps> = ({
   selectedCustomers,
   onToggle,
   onSelectAll,
-  formatCurrency,
+  formatCurrency,onManage,
 }) => {
   const allVisibleSelected =
     customers.length > 0 &&
@@ -46,7 +48,7 @@ const CustomersTable: React.FC<CustomersTableProps> = ({
         <div className="customers-empty-state">
           <Users size={48} />
           <h3>No customers found</h3>
-          <p>Try adjusting your filters or add a new customer.</p>
+          <p>Try adjusting your filters.</p>
         </div>
       </section>
     );
@@ -61,15 +63,8 @@ const CustomersTable: React.FC<CustomersTableProps> = ({
         </label>
 
         <div className="customers-table-toolbar__actions">
-          <button type="button" className="customers-secondary-button">Export CSV</button>
-          <button
-            type="button"
-            className="customers-danger-button"
-            disabled={selectedCustomers.length === 0}
-          >
-            <Trash2 size={15} />
-            Delete Selected
-          </button>
+          <button type="button" className="customers-secondary-button" onClick={()=>exportCsv("hypnate-customers.csv",["ID","Name","Email","Phone","Orders","Total spent"],customers.filter(c=>!selectedCustomers.length||selectedCustomers.includes(c.id)).map(c=>[c.id,c.firstName+" "+c.lastName,c.email,c.phone,c.totalOrders,c.totalSpent]))}>Export CSV</button>
+
         </div>
       </div>
 
@@ -131,7 +126,7 @@ const CustomersTable: React.FC<CustomersTableProps> = ({
                   <button
                     type="button"
                     className="customers-icon-button"
-                    aria-label={`Actions for ${customer.firstName} ${customer.lastName}`}
+                    aria-label={`Actions for ${customer.firstName} ${customer.lastName}`} onClick={()=>onManage(customer)}
                   >
                     <MoreVertical size={18} />
                   </button>

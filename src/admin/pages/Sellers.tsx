@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import SellerManageModal from '../components/Sellers/SellerManageModal';
 import { useAdminStore } from '../stores/useAdminStore';
 import { adminSellersApi, getApiErrorMessage } from '../lib/adminApi';
 import type { Seller } from '../types';
@@ -33,11 +33,17 @@ export const Sellers: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [params]=useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(params.get('q')??'');
   const [statusFilter, setStatusFilter] = useState('All');
   const [planFilter, setPlanFilter] = useState('All');
   const [sortBy, setSortBy] = useState('newest');
   const [selectedSellers, setSelectedSellers] = useState<Array<string | number>>([]);
+  const [manageSeller,setManageSeller]=useState<Seller|null>(null);
+  const [page,setPage]=useState(1);
+  const [pages,setPages]=useState(1);
+  const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{setSearchQuery(params.get('q')??'');setPage(1);},[params]);
   const [freeAccessSeller, setFreeAccessSeller] = useState<Seller | null>(null);
 
   // Free-access management is a SUPER_ADMIN-only capability.
@@ -46,41 +52,18 @@ export const Sellers: React.FC = () => {
   // users with HTTP 403.
   const canManageFreeAccess = adminUser?.role === 'SUPER_ADMIN';
 
-  const loadSellers = () => {
-    adminSellersApi
-      .list({ limit: 100 })
-      .then((response) => {
-        setSellers(response.data as unknown as Seller[]);
-        setTotalCount(response.total);
-        setIsLoading(false);
-      })
-      .catch((error) => {
-        setLoadError(getApiErrorMessage(error));
-        setIsLoading(false);
-      });
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-
-    adminSellersApi
-      .list({ limit: 100 })
-      .then((response) => {
-        if (cancelled) return;
-        setSellers(response.data as unknown as Seller[]);
-        setTotalCount(response.total);
-        setIsLoading(false);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setLoadError(getApiErrorMessage(error));
-        setIsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const loadSellers=()=>setRefresh(v=>v+1);
+  useEffect(()=>{
+    let cancelled=false;
+    setIsLoading(true);setLoadError(null);setSelectedSellers([]);
+    const timer=window.setTimeout(()=>{
+      adminSellersApi.list({page,limit:25,search:searchQuery.trim()||undefined,status:statusFilter==='All'?undefined:statusFilter.toUpperCase(),sort:sortBy==='oldest'?'createdAt_asc':'createdAt_desc'})
+      .then(response=>{if(cancelled)return;setSellers(response.data as unknown as Seller[]);setTotalCount(response.total);setPages(response.totalPages);if(page>response.totalPages)setPage(response.totalPages);})
+      .catch(e=>{if(!cancelled){setLoadError(getApiErrorMessage(e));setSellers([]);}})
+      .finally(()=>{if(!cancelled)setIsLoading(false);});
+    },250);
+    return()=>{cancelled=true;window.clearTimeout(timer);};
+  },[page,searchQuery,statusFilter,sortBy,refresh]);
 
   const filteredSellers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -89,7 +72,7 @@ export const Sellers: React.FC = () => {
         !query ||
         seller.businessName.toLowerCase().includes(query) ||
         seller.email.toLowerCase().includes(query) ||
-        (seller.phone ?? '').toLowerCase().includes(query);
+        (seller.phone ?? '').toLowerCase().includes(query) || String(seller.id)===query;
 
       const matchesStatus =
         statusFilter === 'All' ||
@@ -142,6 +125,7 @@ export const Sellers: React.FC = () => {
   };
 
   const clearFilters = () => {
+    setPage(1);
     setSearchQuery('');
     setStatusFilter('All');
     setPlanFilter('All');
@@ -157,12 +141,8 @@ export const Sellers: React.FC = () => {
       <header className="sellers-page__header">
         <div>
           <h1 className="sellers-page__title">Sellers</h1>
-          <p className="sellers-page__subtitle">Manage all sellers on the Hypnate platform</p>
+          <p className="sellers-page__subtitle">Manage seller accounts · summary and plan/sort filters reflect the current page</p>
         </div>
-        <Link to="/admin/sellers/new" className="sellers-primary-button">
-          <Plus size={17} strokeWidth={2.2} />
-          Add Seller
-        </Link>
       </header>
 
       <SellersStats
@@ -186,10 +166,10 @@ export const Sellers: React.FC = () => {
         statusOptions={statusOptions}
         planOptions={planOptions}
         sortOptions={sortOptions}
-        onSearchChange={setSearchQuery}
-        onStatusChange={setStatusFilter}
+        onSearchChange={v=>{setSearchQuery(v);setPage(1);}}
+        onStatusChange={v=>{setStatusFilter(v);setPage(1);}}
         onPlanChange={setPlanFilter}
-        onSortChange={setSortBy}
+        onSortChange={v=>{setSortBy(v);setPage(1);}}
         onClear={clearFilters}
       />
 
@@ -204,15 +184,16 @@ export const Sellers: React.FC = () => {
         formatRevenue={formatRevenue}
         canManageFreeAccess={canManageFreeAccess}
         onManageFreeAccess={setFreeAccessSeller}
+        onManage={setManageSeller}
       />
 
       <div className="sellers-page__footer">
         <span>
-          Showing {filteredSellers.length} of {totalCount || sellers.length} sellers
+          Page {page} of {pages} · {filteredSellers.length} matching rows on this page · {totalCount} server results
         </span>
         <div className="sellers-page__pagination">
-          <button type="button" className="sellers-secondary-button" disabled>Previous</button>
-          <button type="button" className="sellers-secondary-button" disabled>Next</button>
+          <button type="button" className="sellers-secondary-button" disabled={page<=1||isLoading} onClick={()=>setPage(v=>v-1)}>Previous</button>
+          <button type="button" className="sellers-secondary-button" disabled={page>=pages||isLoading} onClick={()=>setPage(v=>v+1)}>Next</button>
         </div>
       </div>
 
@@ -220,6 +201,7 @@ export const Sellers: React.FC = () => {
         {adminUser?.role ?? ''}
       </span>
 
+      {manageSeller&&<SellerManageModal seller={manageSeller} role={adminUser?.role??""} onClose={()=>setManageSeller(null)} onSuccess={loadSellers}/>}
       {canManageFreeAccess && freeAccessSeller && (
         <FreeAccessModal
           seller={freeAccessSeller}

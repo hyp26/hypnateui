@@ -8,9 +8,8 @@ import {
   MoreVertical,
   Plus,
   Tag,
-  Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+
 import type { FAQItem } from '../../types';
 
 interface FAQListProps {
@@ -19,6 +18,8 @@ interface FAQListProps {
   isLoading: boolean;
   expandedFAQ: string | number | null;
   onToggle: (id: string | number) => void;
+  onCreate:()=>void;
+  onEdit:(faq:FAQItem)=>void;
 }
 
 const FAQList: React.FC<FAQListProps> = ({
@@ -26,7 +27,7 @@ const FAQList: React.FC<FAQListProps> = ({
   filteredFAQs,
   isLoading,
   expandedFAQ,
-  onToggle,
+  onToggle,onCreate,onEdit,
 }) => {
   if (isLoading) {
     return (
@@ -46,10 +47,10 @@ const FAQList: React.FC<FAQListProps> = ({
           <HelpCircle size={48} />
           <h3>No FAQs found</h3>
           <p>Try adjusting your filters or add a new FAQ.</p>
-          <Link to="/admin/faq/new" className="faq-primary-button">
+          <button type="button" onClick={onCreate} className="faq-primary-button">
             <Plus size={16} />
             Add FAQ
-          </Link>
+          </button>
         </div>
       </section>
     );
@@ -104,7 +105,7 @@ const FAQList: React.FC<FAQListProps> = ({
                   <button
                     type="button"
                     className="faq-more-button"
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={(event) => {event.stopPropagation();onEdit(faq);}}
                     aria-label={`Actions for ${faq.question}`}
                   >
                     <MoreVertical size={18} />
@@ -132,14 +133,11 @@ const FAQList: React.FC<FAQListProps> = ({
                     </div>
 
                     <div className="faq-item__actions">
-                      <button type="button" className="faq-edit-button">
+                      <button type="button" className="faq-edit-button" onClick={()=>onEdit(faq)}>
                         <Edit size={14} />
                         Edit
                       </button>
-                      <button type="button" className="faq-delete-button">
-                        <Trash2 size={14} />
-                        Delete
-                      </button>
+
                     </div>
                   </div>
                 </div>

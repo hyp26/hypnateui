@@ -1,6 +1,5 @@
 import React from 'react';
-import { MoreVertical, Percent, Plus, ToggleRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ToggleRight } from 'lucide-react';
 import SettingsCard from './SettingsCard';
 import type { FeatureFlag } from '../../pages/Settings';
 
@@ -15,17 +14,10 @@ const FeatureFlagsSettings: React.FC<FeatureFlagsSettingsProps> = ({
   featureFlags,
   isLoading,
   onToggle,
-  onRolloutChange,
 }) => (
   <SettingsCard
     title="Feature Flags"
-    description="Control feature availability and rollout percentages across the platform."
-    actions={
-      <Link to="/admin/settings/feature-flags/new" className="settings-secondary-action">
-        <Plus size={16} />
-        Add Feature Flag
-      </Link>
-    }
+    description="Toggle supported platform flags. Partial rollouts and custom flags are not supported."
   >
     {isLoading ? (
       <div className="settings-loading">
@@ -51,9 +43,6 @@ const FeatureFlagsSettings: React.FC<FeatureFlagsSettingsProps> = ({
                 <p>{flag.description}</p>
               </div>
 
-              <button type="button" className="feature-flag__menu" aria-label={`Actions for ${flag.name}`}>
-                <MoreVertical size={18} />
-              </button>
             </div>
 
             <div className="feature-flag__controls">
@@ -72,25 +61,7 @@ const FeatureFlagsSettings: React.FC<FeatureFlagsSettingsProps> = ({
                 </button>
               </div>
 
-              <div className="feature-flag__rollout">
-                <div className="feature-flag__control-label">
-                  <Percent size={16} />
-                  Rollout
-                </div>
-                <div className="feature-flag__range">
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={flag.rolloutPercentage}
-                    onChange={(event) =>
-                      onRolloutChange(flag.id, Number(event.target.value))
-                    }
-                    aria-label={`${flag.name} rollout percentage`}
-                  />
-                  <strong>{flag.rolloutPercentage}%</strong>
-                </div>
-              </div>
+
             </div>
           </article>
         ))}

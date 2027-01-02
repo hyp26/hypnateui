@@ -1,6 +1,6 @@
 import React from 'react';
-import { Gift, MoreVertical, Plus, Store, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Gift, MoreVertical, Store } from 'lucide-react';
+import { exportCsv } from '../../lib/exportCsv';
 import type { Seller } from '../../types';
 
 interface SellersTableProps {
@@ -16,6 +16,7 @@ interface SellersTableProps {
   canManageFreeAccess: boolean;
   /** Opens the Grant/Change Free Access modal for a seller. */
   onManageFreeAccess: (seller: Seller) => void;
+  onManage?: (seller: Seller) => void;
 }
 
 const getStatusClass = (status: string) => {
@@ -72,6 +73,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
   formatRevenue,
   canManageFreeAccess,
   onManageFreeAccess,
+  onManage,
 }) => {
   const allVisibleSelected = sellers.length > 0 && selectedVisibleCount === sellers.length;
 
@@ -86,10 +88,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
         <div className="sellers-empty-state">
           <Store size={48} />
           <h3>No sellers found</h3>
-          <p>Try adjusting your filters or add a new seller.</p>
-          <Link to="/admin/sellers/new" className="sellers-primary-button">
-            <Plus size={17} /> Add Seller
-          </Link>
+          <p>Try adjusting your filters. Sellers register through the main site.</p>
         </div>
       ) : (
         <>
@@ -99,10 +98,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
               <span>{selectedSellers.length} selected</span>
             </label>
             <div className="sellers-table-toolbar__actions">
-              <button type="button" className="sellers-secondary-button">Export CSV</button>
-              <button type="button" className="sellers-danger-button" disabled={selectedSellers.length === 0}>
-                <Trash2 size={15} /> Delete Selected
-              </button>
+              <button type="button" className="sellers-secondary-button" onClick={()=>exportCsv("hypnate-sellers.csv",["ID","Business","Email","Phone","Plan","Status","AI permission"],sellers.filter(s=>!selectedSellers.length||selectedSellers.includes(s.id)).map(s=>[s.id,s.businessName,s.email,s.phone,s.plan,s.status,s.salesAutomationAllowed?"Granted":"Not granted"]))}>Export CSV</button>
             </div>
           </div>
 
@@ -116,6 +112,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
                   <th>Plan</th>
                   <th>Access</th>
                   <th>Status</th>
+                  <th>AI access</th>
                   <th>Products</th>
                   <th>Orders</th>
                   <th>Revenue</th>
@@ -154,6 +151,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
                         )}
                       </td>
                       <td><span className={getStatusClass(seller.status)}>{seller.status.charAt(0) + seller.status.slice(1).toLowerCase()}</span></td>
+                      <td>{seller.salesAutomationAllowed===undefined?"—":seller.salesAutomationAllowed?"Granted":"Not granted"}</td>
                       <td className="sellers-table__number">{seller.totalProducts}</td>
                       <td className="sellers-table__number">{seller.totalOrders}</td>
                       <td className="sellers-table__revenue">{formatRevenue(seller.totalRevenue)}</td>
@@ -170,7 +168,7 @@ const SellersTable: React.FC<SellersTableProps> = ({
                             <Gift size={18} />
                           </button>
                         )}
-                        <button type="button" className="sellers-icon-button" aria-label={`Actions for ${seller.businessName}`}>
+                        <button type="button" className="sellers-icon-button" disabled={!onManage} onClick={()=>onManage?.(seller)} aria-label={`Actions for ${seller.businessName}`}>
                           <MoreVertical size={18} />
                         </button>
                       </td>

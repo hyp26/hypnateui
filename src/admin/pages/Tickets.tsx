@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import RecordEditor from '../components/RecordEditor';
+import {useAdminStore} from '../stores/useAdminStore';
 import { Plus } from 'lucide-react';
 import { adminTicketsApi, getApiErrorMessage, type AdminTicket } from '../lib/adminApi';
 import type { Ticket } from '../types';
@@ -29,6 +30,10 @@ const statusOptions = ['All', 'Open', 'Pending', 'In Progress', 'Resolved', 'Clo
 const priorityOptions = ['All', 'Critical', 'High', 'Medium', 'Low'];
 
 export const Tickets: React.FC = () => {
+  const adminRole=useAdminStore(s=>s.adminUser?.role);
+  const [editor,setEditor]=useState<Ticket|null|undefined>(undefined);
+  const [refresh,setRefresh]=useState(0);
+  const [page,setPage]=useState(1),[pages,setPages]=useState(1);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -39,12 +44,13 @@ export const Tickets: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setIsLoading(true);setLoadError(null);
 
     adminTicketsApi
-      .list({ limit: 100 })
+      .list({ limit: 25,page,search:searchQuery.trim()||undefined,status:statusFilter==="All"?undefined:statusFilter.toUpperCase().replace(" ","_"),priority:priorityFilter==="All"?undefined:priorityFilter.toUpperCase() })
       .then((response) => {
         if (cancelled) return;
-        setTickets(response.data.map(mapApiTicket));
+        setTickets(response.data.map(mapApiTicket));setPages(response.totalPages);if(page>response.totalPages)setPage(response.totalPages);
         setIsLoading(false);
       })
       .catch((error) => {
@@ -56,7 +62,7 @@ export const Tickets: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh,page,searchQuery,statusFilter,priorityFilter]);
 
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -86,7 +92,7 @@ export const Tickets: React.FC = () => {
   }, [filteredTickets]);
 
   const clearFilters = () => {
-    setSearchQuery('');
+    setPage(1);setSearchQuery('');
     setStatusFilter('All');
     setPriorityFilter('All');
   };
@@ -118,14 +124,14 @@ export const Tickets: React.FC = () => {
         <div>
           <h1 className="tickets-page__title">Support Tickets</h1>
           <p className="tickets-page__subtitle">
-            Manage customer and seller support tickets
+            Manage support tickets · summary reflects the current page
           </p>
         </div>
 
-        <Link to="/admin/tickets" className="tickets-primary-button">
+        <button type="button" className="tickets-primary-button" onClick={()=>setEditor(null)}>
           <Plus size={17} />
           Create Ticket
-        </Link>
+        </button>
       </header>
 
       <TicketStats tickets={tickets} />
@@ -143,9 +149,9 @@ export const Tickets: React.FC = () => {
           priorityFilter={priorityFilter}
           statusOptions={statusOptions}
           priorityOptions={priorityOptions}
-          onSearchChange={setSearchQuery}
-          onStatusChange={setStatusFilter}
-          onPriorityChange={setPriorityFilter}
+          onSearchChange={v=>{setSearchQuery(v);setPage(1);}}
+          onStatusChange={v=>{setStatusFilter(v);setPage(1);}}
+          onPriorityChange={v=>{setPriorityFilter(v);setPage(1);}}
           onClear={clearFilters}
         />
       </section>
@@ -156,8 +162,9 @@ export const Tickets: React.FC = () => {
         isLoading={isLoading}
         selectedTickets={selectedTickets}
         onToggle={toggleTicketSelection}
-        onSelectAll={selectAll}
+        onSelectAll={selectAll} onManage={setEditor} page={page} pages={pages} onPage={setPage}
       />
+      {editor!==undefined&&<RecordEditor key={editor?.id??"new"} title={editor?"Manage ticket "+editor.id:"Create ticket"} fields={[{name:"subject",label:"Subject",value:editor?.subject,required:true},{name:"description",label:"Description",value:editor?.description,type:"textarea"},{name:"priority",label:"Priority",value:editor?.priority??"MEDIUM",type:"select",options:["LOW","MEDIUM","HIGH","CRITICAL"]},...(editor?[{name:"status",label:"Status",value:editor.status,type:"select" as const,options:["OPEN","PENDING","IN_PROGRESS","RESOLVED","CLOSED"]}]:[{name:"sellerId",label:"Seller ID (optional)",type:"number" as const}])]} onClose={()=>setEditor(undefined)} onSave={async v=>{if(editor)await adminTicketsApi.update(editor.id,{subject:v.subject,description:v.description,priority:v.priority,status:v.status});else await adminTicketsApi.create({subject:v.subject,description:v.description,priority:v.priority,sellerId:v.sellerId?Number(v.sellerId):undefined});setRefresh(x=>x+1);}} onDelete={editor&&(adminRole==="SUPER_ADMIN"||adminRole==="ADMIN")?async()=>{await adminTicketsApi.remove(editor.id);setRefresh(x=>x+1);}:undefined}/>}
     </div>
   );
 };

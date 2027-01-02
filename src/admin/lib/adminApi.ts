@@ -99,7 +99,8 @@ adminApi.interceptors.response.use(
       originalRequest?.url?.includes('/api/admin/auth/login') ||
       originalRequest?.url?.includes('/api/admin/auth/refresh');
 
-    if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthRoute) {
+      originalRequest._retry = true;
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
@@ -108,7 +109,6 @@ adminApi.interceptors.response.use(
           .catch((err) => Promise.reject(err));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
@@ -247,6 +247,10 @@ export const adminSellersApi = {
     const res = await adminApi.get(`/api/admin/sellers/${id}`);
     return res.data;
   },
+  updateSalesAutomation: async (id: string | number, allowed: boolean) => {
+    const res = await adminApi.patch(`/api/admin/sellers/${id}/sales-automation`, { allowed });
+    return res.data as {allowed:boolean;globalEnabled:boolean;mode:string};
+  },
   updateStatus: async (id: string | number, status: string) => {
     const res = await adminApi.patch(`/api/admin/sellers/${id}/status`, { status });
     return res.data;
@@ -346,6 +350,7 @@ export interface AdminOrder {
   sellerId: string;
   seller?: { id: string | number; businessName: string; email: string };
   customerId: string;
+  customerName?: string;
   customer?: { id: string | number; firstName?: string; lastName?: string; email?: string };
   items: Array<Record<string, unknown>>;
   subtotal: number;
@@ -374,11 +379,11 @@ export const adminOrdersApi = {
   },
   get: async (id: string) => {
     const res = await adminApi.get(`/api/admin/orders/${id}`);
-    return res.data as AdminOrder;
+    return (res.data?.order ?? res.data) as AdminOrder;
   },
   updateStatus: async (id: string, status: string) => {
     const res = await adminApi.patch(`/api/admin/orders/${id}/status`, { status });
-    return res.data as AdminOrder;
+    return (res.data?.order ?? res.data) as AdminOrder;
   },
 };
 
@@ -408,7 +413,7 @@ export const adminSubscriptionsApi = {
   },
   update: async (sellerId: string | number, payload: { plan?: string; status?: string }) => {
     const res = await adminApi.patch(`/api/admin/subscriptions/${sellerId}`, payload);
-    return res.data as AdminSubscription;
+    return (res.data?.subscription ?? res.data) as AdminSubscription;
   },
 };
 
@@ -447,7 +452,7 @@ export const adminTicketsApi = {
   },
   get: async (id: string) => {
     const res = await adminApi.get(`/api/admin/tickets/${id}`);
-    return res.data as AdminTicket;
+    return (res.data?.ticket ?? res.data) as AdminTicket;
   },
   create: async (payload: {
     subject: string;
@@ -459,11 +464,11 @@ export const adminTicketsApi = {
     tags?: string[];
   }) => {
     const res = await adminApi.post('/api/admin/tickets', payload);
-    return res.data as AdminTicket;
+    return (res.data?.ticket ?? res.data) as AdminTicket;
   },
   update: async (id: string, payload: Record<string, unknown>) => {
     const res = await adminApi.patch(`/api/admin/tickets/${id}`, payload);
-    return res.data as AdminTicket;
+    return (res.data?.ticket ?? res.data) as AdminTicket;
   },
   addMessage: async (id: string, payload: { body: string; isInternal?: boolean }) => {
     const res = await adminApi.post(`/api/admin/tickets/${id}/messages`, payload);
@@ -485,11 +490,11 @@ export const adminAnnouncementsApi = {
   },
   create: async (payload: Record<string, unknown>) => {
     const res = await adminApi.post('/api/admin/announcements', payload);
-    return res.data as Announcement;
+    return (res.data?.announcement ?? res.data) as Announcement;
   },
   update: async (id: string | number, payload: Record<string, unknown>) => {
     const res = await adminApi.patch(`/api/admin/announcements/${id}`, payload);
-    return res.data as Announcement;
+    return (res.data?.announcement ?? res.data) as Announcement;
   },
   remove: async (id: string | number) => {
     const res = await adminApi.delete(`/api/admin/announcements/${id}`);
@@ -507,11 +512,11 @@ export const adminFaqApi = {
   },
   create: async (payload: Record<string, unknown>) => {
     const res = await adminApi.post('/api/admin/faq', payload);
-    return res.data as FAQItem;
+    return (res.data?.faq ?? res.data) as FAQItem;
   },
   update: async (id: string | number, payload: Record<string, unknown>) => {
     const res = await adminApi.patch(`/api/admin/faq/${id}`, payload);
-    return res.data as FAQItem;
+    return (res.data?.faq ?? res.data) as FAQItem;
   },
   remove: async (id: string | number) => {
     const res = await adminApi.delete(`/api/admin/faq/${id}`);
@@ -539,11 +544,11 @@ export const adminContentApi = {
   },
   create: async (payload: { slug: string; title: string; body: string; status?: string }) => {
     const res = await adminApi.post('/api/admin/content', payload);
-    return res.data as AdminContentPage;
+    return (res.data?.page ?? res.data) as AdminContentPage;
   },
   update: async (id: string | number, payload: Record<string, unknown>) => {
     const res = await adminApi.patch(`/api/admin/content/${id}`, payload);
-    return res.data as AdminContentPage;
+    return (res.data?.page ?? res.data) as AdminContentPage;
   },
   remove: async (id: string | number) => {
     const res = await adminApi.delete(`/api/admin/content/${id}`);
@@ -588,22 +593,22 @@ export const adminAuditLogsApi = {
 export const adminSettingsApi = {
   get: async () => {
     const res = await adminApi.get('/api/admin/settings');
-    return res.data as Settings;
+    return (res.data?.settings ?? res.data) as Settings;
   },
   update: async (payload: Partial<Omit<Settings, 'featureFlags'>>) => {
     const res = await adminApi.put('/api/admin/settings', payload);
-    return res.data as Settings;
+    return (res.data?.settings ?? res.data) as Settings;
   },
 };
 
 export const adminFeatureFlagsApi = {
   get: async () => {
     const res = await adminApi.get('/api/admin/feature-flags');
-    return res.data as FeatureFlagConfig;
+    return (res.data?.featureFlags ?? res.data) as FeatureFlagConfig;
   },
   update: async (payload: Partial<FeatureFlagConfig>) => {
     const res = await adminApi.put('/api/admin/feature-flags', payload);
-    return res.data as FeatureFlagConfig;
+    return (res.data?.featureFlags ?? res.data) as FeatureFlagConfig;
   },
 };
 
@@ -613,7 +618,7 @@ export const adminFeatureFlagsApi = {
 export const adminStatsApi = {
   get: async () => {
     const res = await adminApi.get('/api/admin/stats');
-    return res.data as Stats;
+    return (res.data?.stats ?? res.data) as Stats;
   },
   charts: async (days = 30) => {
     const res = await adminApi.get('/api/admin/stats/charts', { params: { days } });

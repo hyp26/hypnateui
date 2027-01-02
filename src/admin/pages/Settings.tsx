@@ -93,6 +93,7 @@ export const Settings: React.FC = () => {
   );
   const [displayFlags, setDisplayFlags] = useState<FeatureFlag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed,setLoadFailed]=useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -107,6 +108,9 @@ export const Settings: React.FC = () => {
       ]);
 
       if (cancelled) return;
+      if(settingsResult.status==="rejected"||flagsResult.status==="rejected"){
+        setLoadFailed(true);setSaveError("Could not load the current settings; saving is disabled. Refresh to retry.");
+      }
 
       if (settingsResult.status === 'fulfilled') {
         const next = settingsResult.value;
@@ -132,7 +136,7 @@ export const Settings: React.FC = () => {
 
   const markDirty = () => {
     setSaved(false);
-    setSaveError(null);
+    if(!loadFailed)setSaveError(null);
   };
 
   const handleGeneralChange = (
@@ -175,12 +179,13 @@ export const Settings: React.FC = () => {
   };
 
   const saveSettings = async () => {
+    if(isLoading||loadFailed)return;
     setIsSaving(true);
     setSaved(false);
     setSaveError(null);
 
     try {
-      await adminSettingsApi.update({
+      if(activeSection==="general") await adminSettingsApi.update({
         siteName: settings.siteName,
         siteDescription: settings.siteDescription,
         supportEmail: settings.supportEmail,
@@ -189,7 +194,7 @@ export const Settings: React.FC = () => {
         logoUrl: settings.logoUrl,
         faviconUrl: settings.faviconUrl,
       });
-      await adminFeatureFlagsApi.update(featureFlags);
+      if(activeSection==="feature-flags"||activeSection==="general") await adminFeatureFlagsApi.update(featureFlags);
 
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2500);
@@ -256,7 +261,7 @@ export const Settings: React.FC = () => {
             type="button"
             className="settings-save-button"
             onClick={saveSettings}
-            disabled={isSaving}
+            disabled={isSaving||isLoading||loadFailed||!["general","feature-flags"].includes(activeSection)}
           >
             <Save size={16} />
             {isSaving ? 'Saving...' : 'Save Settings'}

@@ -47,10 +47,11 @@ export const AdminHeader = () => {
             <Search size={17} className="admin-search__icon" aria-hidden="true" />
             <input
               type="search"
-              placeholder="Search..."
+              placeholder="Find a seller..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search admin panel"
+              aria-label="Find a seller; press Enter"
+              onKeyDown={e=>{if(e.key==="Enter"&&searchQuery.trim()){navigate(`/admin/sellers?q=${encodeURIComponent(searchQuery.trim())}`);setSearchQuery("");}}}
             />
           </div>
         </div>

@@ -142,7 +142,7 @@ export const Content: React.FC = () => {
           className="content-primary-button"
         >
           <Plus size={17} />
-          Add {isAnnouncements ? 'Announcement' : 'FAQ'}
+          Manage {isAnnouncements ? 'Announcements' : 'FAQs'}
         </Link>
       </header>
 
